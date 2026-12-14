@@ -149,7 +149,9 @@ def _resultado_orden(orden, terminos):
     )
     return {
         'categoria': 'Órdenes de trabajo',
-        'titulo': f'OT {orden.numero_ot}',
+        # Los números ya traen el prefijo (OT-0001): anteponerle "OT" mostraba
+        # "OT OT-0001". Solo se agrega a los números que no lo tienen.
+        'titulo': orden.numero_ot if orden.numero_ot.upper().startswith('OT') else f'OT {orden.numero_ot}',
         'detalle': detalle,
         'url': reverse('mantencion:detalle_orden', args=[orden.id]),
         'puntaje': _puntaje(

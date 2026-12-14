@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -67,8 +68,9 @@ def crear_arriendo(request):
             if Arriendo.objects.vigentes().filter(equipo=equipo).exists():
                 form.add_error('equipo', 'El equipo ya tiene un arriendo vigente.')
             else:
-                form.save()
-                equipo.cambiarEstado(Equipo.Estado.EN_FAENA)
+                with transaction.atomic():
+                    form.save()
+                    equipo.cambiarEstado(Equipo.Estado.EN_FAENA)
                 return redirect('arriendos:arriendos')
     else:
         form = ArriendoForm(initial={'equipo': request.GET.get('equipo')})
@@ -77,13 +79,22 @@ def crear_arriendo(request):
 
 @requiere_rol_gestion
 def cerrar_arriendo(request, pk):
-    """Cierra un arriendo fijando su fecha de término."""
-    arriendo = get_object_or_404(Arriendo, pk=pk)
+    """Cierra un arriendo fijando su fecha de término.
+
+    Un contrato ya cerrado no se vuelve a cerrar: hacerlo pisaba la fecha de
+    término real, que es la que gobierna la bandeja y el historial del equipo.
+    """
+    arriendo = get_object_or_404(Arriendo.objects.select_related('equipo', 'cliente'), pk=pk)
+    if not arriendo.estaVigente():
+        return redirect('arriendos:arriendos')
     if request.method == 'POST':
-        form = CerrarArriendoForm(request.POST)
+        form = CerrarArriendoForm(request.POST, arriendo=arriendo)
         if form.is_valid():
             arriendo.cerrar(form.cleaned_data['fecha_termino'])
             return redirect('arriendos:arriendos')
     else:
-        form = CerrarArriendoForm(initial={'fecha_termino': timezone.localdate()})
+        form = CerrarArriendoForm(
+            initial={'fecha_termino': max(timezone.localdate(), arriendo.fecha_inicio)},
+            arriendo=arriendo,
+        )
     return render(request, 'arriendos/cerrar.html', {'form': form, 'arriendo': arriendo})

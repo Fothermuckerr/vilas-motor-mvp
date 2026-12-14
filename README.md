@@ -45,9 +45,9 @@ cuantas veces se quiera: no duplica el administrador ni los datos.
 ### Opción manual
 
 ```powershell
-# 1. Clonar la rama de trabajo
-git clone -b Gama https://github.com/kbdd23/vilas_motorMVP_E2.git
-cd vilas_motorMVP_E2
+# 1. Clonar el repositorio
+git clone https://github.com/kbdd23/vilas-motor-mvp.git
+cd vilas-motor-mvp
 
 # 2. Entorno virtual y dependencias
 python -m venv .venv
@@ -161,7 +161,6 @@ El código no se puede cambiar al editar el equipo.
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Conexión a la base de datos |
 | `BREVO_API_KEY`, `BREVO_REMITENTE` | Envío de correo por la API de Brevo (necesario en Vercel, que bloquea SMTP) |
 | `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_HOST`, `EMAIL_PORT` | Envío por SMTP (Gmail por defecto) si no hay clave de Brevo |
-
 | `LOGIN_MAX_INTENTOS`, `LOGIN_BLOQUEO_SEGUNDOS` | Intentos fallidos permitidos y duración del bloqueo (por defecto 5 y 900) |
 
 Las contraseñas deben tener al menos 12 caracteres.
@@ -180,7 +179,7 @@ python manage.py test
 ```
 
 - Con `DB_ENGINE=sqlite` las pruebas corren sin MySQL.
-- GitHub Actions ejecuta las pruebas en cada push y pull request a `main`, `Beta` y `Gama`
+- GitHub Actions ejecuta las pruebas en cada push y pull request a `main` y `Beta`
   (`.github/workflows/django-tests.yml`).
 - `python herramientas/medir_rendimiento.py 150 5`: mide tiempo y consultas SQL con
   una flota ampliada.
@@ -202,8 +201,6 @@ python manage.py test
   usa la caché de Django; en Vercel es por instancia, así que es una protección básica.
 - Los INSERT, UPDATE y DELETE de las entidades de negocio quedan registrados con
   usuario, IP y valor anterior y nuevo; la auditoría es de solo lectura.
-- `/diagnostico/` es un endpoint temporal para revisar el backend de correo en
-  producción; se retirará al terminar esa configuración.
 
 ## Retroalimentación al usuario
 

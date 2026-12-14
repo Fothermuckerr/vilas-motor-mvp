@@ -259,3 +259,42 @@ class BandejaArriendosTest(TestCase):
         self.equipo.cambiarEstado(Equipo.Estado.EN_FAENA)
 
         self.assertEqual(self._equipos_en_bandeja().count('EQ-001'), 1)
+
+
+class CierreDeArriendoTest(TestCase):
+    """Regresiones del cierre: fecha anterior al inicio y contratos ya cerrados."""
+
+    def setUp(self):
+        Rol.objects.get_or_create(nombre='planificador', defaults={'descripcion': 'Planificador'})
+        self.usuario = Usuario.objects.create_user(email='plan@vilas.cl', password='test1234', nombre='Planificador')
+        self.tipo = TipoEquipo.objects.create(nombre='Generador', unidad_medida=TipoEquipo.UnidadMedida.HORAS)
+        self.equipo = Equipo.objects.create(tipo_equipo=self.tipo, codigo='EQ-001')
+        self.cliente = Cliente.objects.create(rut='11111111-1', razon_social='Cliente X')
+        self.hoy = timezone.localdate()
+        self.arriendo = Arriendo.objects.create(equipo=self.equipo, cliente=self.cliente, fecha_inicio=self.hoy)
+        self.client.force_login(self.usuario)
+
+    def _cerrar(self, fecha):
+        return self.client.post(reverse('arriendos:cerrar_arriendo', args=[self.arriendo.id]), {
+            'fecha_termino': fecha.isoformat(),
+        })
+
+    def test_no_acepta_una_fecha_de_termino_anterior_al_inicio(self):
+        respuesta = self._cerrar(self.hoy - timedelta(days=3))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'no puede ser anterior')
+        self.arriendo.refresh_from_db()
+        self.assertTrue(self.arriendo.estaVigente())
+
+    def test_un_arriendo_cerrado_no_se_vuelve_a_cerrar(self):
+        self._cerrar(self.hoy)
+        respuesta = self._cerrar(self.hoy + timedelta(days=5))
+        self.assertRedirects(respuesta, reverse('arriendos:arriendos'))
+        self.arriendo.refresh_from_db()
+        self.assertEqual(self.arriendo.fecha_termino, self.hoy)
+
+    def test_no_ofrece_marcar_disponible_a_un_equipo_en_mantenimiento(self):
+        self._cerrar(self.hoy)
+        self.equipo.cambiarEstado(Equipo.Estado.EN_MANTENIMIENTO)
+        respuesta = self.client.get(reverse('arriendos:arriendos'))
+        self.assertNotContains(respuesta, 'Marcar disponible')

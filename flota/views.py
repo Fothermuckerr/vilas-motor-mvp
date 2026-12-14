@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -16,6 +17,7 @@ from vilas_motor.exportacion import marca_de_tiempo, respuesta_excel
 from .exportacion import construir_libro_flota, construir_libro_historial
 from .forms import EquipoForm, TipoEquipoForm
 from .models import Equipo, TipoEquipo
+from .services import ESTADOS_SIN_DEVOLVER
 
 
 def lista_equipos(request):
@@ -115,10 +117,21 @@ def editar_equipo(request, pk):
     El código no se edita: se asignó al crear la ficha, automático o manual.
     """
     equipo = get_object_or_404(Equipo, pk=pk)
+    estado_anterior = equipo.estado
     if request.method == 'POST':
         form = EquipoForm(request.POST, instance=equipo)
         if form.is_valid():
-            form.save()
+            # El estado no se guarda a pelo: pasa por cambiarEstado, que es quien
+            # recuerda de dónde vino un equipo que entra a mantenimiento. Guardarlo
+            # directo dejaba estado_previo desfasado y el cierre de la OT devolvía
+            # la máquina a un estado equivocado.
+            nuevo_estado = form.cleaned_data['estado']
+            with transaction.atomic():
+                equipo = form.save(commit=False)
+                equipo.estado = estado_anterior
+                equipo.save()
+                if nuevo_estado != estado_anterior:
+                    equipo.cambiarEstado(nuevo_estado)
             return redirect('flota:detalle_equipo', pk=equipo.pk)
     else:
         form = EquipoForm(instance=equipo)
@@ -152,10 +165,12 @@ def marcar_disponible(request, pk):
     """Devuelve un equipo a disponible, una vez terminado su arriendo.
 
     Mientras el arriendo siga vigente la máquina está comprometida con el
-    cliente, así que el estado no cambia.
+    cliente, así que el estado no cambia. Y solo vuelve lo que está afuera: un
+    equipo en mantenimiento o de uso interno no "regresa" de un arriendo, y
+    marcarlo disponible lo sacaba del taller con su OT todavía en curso.
     """
     equipo = get_object_or_404(Equipo, pk=pk)
-    if not Arriendo.objects.vigentes().filter(equipo=equipo).exists():
+    if equipo.estado in ESTADOS_SIN_DEVOLVER and not Arriendo.objects.vigentes().filter(equipo=equipo).exists():
         equipo.cambiarEstado(Equipo.Estado.DISPONIBLE)
     return redirect('arriendos:arriendos')
 

@@ -675,3 +675,83 @@ class ModificarMantencionTest(TestCase):
     def test_crear_plan_llega_con_el_tipo_elegido(self):
         respuesta = self.client.get(reverse('mantencion:crear_plan') + f'?tipo_equipo={self.sin_plan.id}')
         self.assertEqual(respuesta.context['form'].initial['tipo_equipo'], str(self.sin_plan.id))
+
+
+class CorreccionesOrdenTrabajoTest(TestCase):
+    """Regresiones: equipo de una OT en curso, insumos repetidos y número provisional."""
+
+    def setUp(self):
+        Rol.objects.get_or_create(nombre='planificador', defaults={'descripcion': 'Planificador'})
+        self.usuario = Usuario.objects.create_user(email='plan@vilas.cl', password='test1234', nombre='Planificador')
+        self.tipo = TipoEquipo.objects.create(nombre='Generador', unidad_medida=TipoEquipo.UnidadMedida.HORAS)
+        self.equipo = Equipo.objects.create(tipo_equipo=self.tipo, codigo='EQ-001')
+        self.otro = Equipo.objects.create(tipo_equipo=self.tipo, codigo='EQ-002')
+        self.insumo = Insumo.objects.create(codigo='INS-001', nombre='Filtro', unidad_medida='unidad')
+        self.client.force_login(self.usuario)
+
+    def _orden_en_curso(self):
+        orden = OrdenTrabajo.objects.create(equipo=self.equipo, tipo=OrdenTrabajo.Tipo.PREVENTIVA, numero_ot='OT-900')
+        self.client.post(reverse('mantencion:iniciar_orden', args=[orden.id]))
+        orden.refresh_from_db()
+        self.assertEqual(orden.estado, OrdenTrabajo.Estado.EN_CURSO)
+        return orden
+
+    def test_una_ot_en_curso_no_cambia_de_equipo(self):
+        orden = self._orden_en_curso()
+        self.client.post(reverse('mantencion:editar_orden', args=[orden.id]), {
+            'equipo': self.otro.id,
+            'servicio_plan': '',
+            'tipo': OrdenTrabajo.Tipo.CORRECTIVA,
+            'fecha_programada': '',
+            'observaciones': 'otro equipo',
+        })
+        orden.refresh_from_db()
+        self.assertEqual(orden.equipo, self.equipo)
+        self.assertEqual(orden.tipo, OrdenTrabajo.Tipo.CORRECTIVA)
+
+    def test_una_ot_programada_si_cambia_de_equipo(self):
+        orden = OrdenTrabajo.objects.create(equipo=self.equipo, tipo=OrdenTrabajo.Tipo.PREVENTIVA, numero_ot='OT-901')
+        self.client.post(reverse('mantencion:editar_orden', args=[orden.id]), {
+            'equipo': self.otro.id,
+            'servicio_plan': '',
+            'tipo': OrdenTrabajo.Tipo.PREVENTIVA,
+            'fecha_programada': '',
+            'observaciones': '',
+        })
+        orden.refresh_from_db()
+        self.assertEqual(orden.equipo, self.otro)
+
+    def _registrar(self, orden, cantidad='1.00'):
+        return self.client.post(reverse('mantencion:registrar_insumo', args=[orden.id]), {
+            'insumo': self.insumo.id,
+            'cantidad_usada': cantidad,
+            'notas': '',
+        })
+
+    def test_un_insumo_repetido_muestra_el_error_en_vez_de_un_500(self):
+        orden = OrdenTrabajo.objects.create(equipo=self.equipo, tipo=OrdenTrabajo.Tipo.PREVENTIVA, numero_ot='OT-902')
+        self._registrar(orden)
+        respuesta = self._registrar(orden)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'ya está registrado')
+        self.assertEqual(OrdenTrabajoInsumo.objects.count(), 1)
+
+    def test_la_cantidad_usada_debe_ser_positiva(self):
+        orden = OrdenTrabajo.objects.create(equipo=self.equipo, tipo=OrdenTrabajo.Tipo.PREVENTIVA, numero_ot='OT-903')
+        for cantidad in ('0', '-2'):
+            respuesta = self._registrar(orden, cantidad)
+            self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(OrdenTrabajoInsumo.objects.count(), 0)
+
+    def test_el_numero_provisional_no_choca_con_una_ot_existente(self):
+        OrdenTrabajo.objects.create(equipo=self.otro, tipo=OrdenTrabajo.Tipo.PREVENTIVA, numero_ot='TEMP')
+        respuesta = self.client.post(reverse('mantencion:crear_orden'), {
+            'equipo': self.equipo.id,
+            'tipo': OrdenTrabajo.Tipo.PREVENTIVA,
+            'servicio_plan': '',
+            'fecha_programada': '',
+            'observaciones': '',
+        })
+        orden = OrdenTrabajo.objects.get(equipo=self.equipo)
+        self.assertRedirects(respuesta, reverse('mantencion:detalle_orden', args=[orden.id]))
+        self.assertEqual(orden.numero_ot, f'OT-{orden.id:04d}')

@@ -8,6 +8,7 @@ from io import BytesIO
 
 from django.http import HttpResponse
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -77,7 +78,10 @@ def respuesta_excel(libro, nombre_archivo):
     libro.save(buffer)
     buffer.seek(0)
     respuesta = HttpResponse(buffer.getvalue(), content_type=TIPO_XLSX)
-    respuesta['Content-Disposition'] = f'attachment; filename="{nombre_archivo}"'
+    # El nombre lleva el código del equipo, que se escribe a mano: con comillas o
+    # caracteres fuera de ASCII rompía la cabecera. content_disposition_header lo
+    # escapa y agrega filename* (RFC 5987) cuando hace falta.
+    respuesta['Content-Disposition'] = content_disposition_header(True, nombre_archivo)
     return respuesta
 
 

@@ -76,8 +76,17 @@ def leer_planilla(ruta):
     """Lee Equipos.xlsx y devuelve una lista de dicts listos para crear Equipo."""
     from openpyxl import load_workbook
 
-    hoja = load_workbook(ruta, read_only=True, data_only=True).active
-    filas = hoja.iter_rows(values_only=True)
+    # En modo read_only openpyxl deja el archivo abierto hasta llamar a close():
+    # se leen las filas y se cierra, o el archivo queda bloqueado (en Windows no
+    # se puede ni borrar ni reemplazar mientras el proceso siga vivo).
+    libro = load_workbook(ruta, read_only=True, data_only=True)
+    try:
+        todas = list(libro.active.iter_rows(values_only=True))
+    finally:
+        libro.close()
+    if not todas:
+        raise ValueError('La planilla está vacía.')
+    filas = iter(todas)
     encabezado = [_sin_tildes(_limpiar(c).upper()) for c in next(filas)]
     columna = {nombre: i for i, nombre in enumerate(encabezado)}
     for requerida in ('MAQUINARIA', 'FABRICANTE', 'MODELO'):

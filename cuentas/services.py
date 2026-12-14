@@ -37,6 +37,15 @@ def enviarCodigoVerificacion(usuario):
     return codigo
 
 
+def tieneCodigoVigente(usuario):
+    """True si la cuenta tiene un código generado que todavía no vence."""
+    return bool(
+        usuario.codigo_verificacion
+        and usuario.codigo_expira
+        and timezone.now() <= usuario.codigo_expira
+    )
+
+
 def codigoEsValido(usuario, codigo):
     """True si el código coincide y sigue vigente."""
     if not usuario.codigo_verificacion or not usuario.codigo_expira:

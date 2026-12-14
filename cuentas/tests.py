@@ -1,6 +1,6 @@
 from datetime import date
 from decimal import Decimal
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from django.test import TestCase
 from django.urls import reverse
@@ -308,11 +308,34 @@ class SegundoFactorDemoTest(TestCase):
             for posicion, digito in enumerate(codigo, start=1)
         }
 
+    def _pide_codigo(self, pagina):
+        """URL de la pantalla del código que recuerda la página pedida."""
+        return f"{reverse('cuentas:verificacion_dos_pasos')}?{urlencode({'next': pagina})}"
+
     def test_el_login_deja_la_sesion_a_la_espera_del_codigo(self):
         self._entrar()
         respuesta = self.client.get(reverse('cuentas:dashboard'))
 
-        self.assertRedirects(respuesta, reverse('cuentas:verificacion_dos_pasos'))
+        self.assertRedirects(respuesta, self._pide_codigo(reverse('cuentas:dashboard')))
+
+    def test_despues_del_codigo_vuelve_a_la_pagina_pedida(self):
+        self._entrar()
+        respuesta = self.client.get(reverse('flota:equipos'))
+        self.assertRedirects(respuesta, self._pide_codigo(reverse('flota:equipos')))
+
+        respuesta = self.client.post(self._pide_codigo(reverse('flota:equipos')), {
+            **self._codigo('123456'),
+            'siguiente': reverse('flota:equipos'),
+        })
+        self.assertRedirects(respuesta, reverse('flota:equipos'))
+
+    def test_el_codigo_no_redirige_a_otro_sitio(self):
+        self._entrar()
+        respuesta = self.client.post(reverse('cuentas:verificacion_dos_pasos'), {
+            **self._codigo('123456'),
+            'siguiente': 'https://malicioso.example/',
+        })
+        self.assertRedirects(respuesta, reverse('cuentas:dashboard'))
 
     def test_el_codigo_correcto_abre_el_panel(self):
         self._entrar()
@@ -333,7 +356,7 @@ class SegundoFactorDemoTest(TestCase):
         self.assertContains(respuesta, 'no coincide')
         self.assertRedirects(
             self.client.get(reverse('cuentas:dashboard')),
-            reverse('cuentas:verificacion_dos_pasos'),
+            self._pide_codigo(reverse('cuentas:dashboard')),
         )
 
     def test_la_pantalla_muestra_el_codigo_de_demostracion(self):
@@ -488,3 +511,79 @@ class PermisosPorRolTest(TestCase):
         self.consulta.is_superuser = True
         self.consulta.save(update_fields=['is_superuser'])
         self.assertTrue(puedeGestionar(self.consulta))
+
+
+class CorreccionesCuentasTest(TestCase):
+    """Regresiones: primer código de verificación, búsqueda y panel."""
+
+    def setUp(self):
+        Rol.objects.get_or_create(nombre='planificador', defaults={'descripcion': 'Planificador'})
+        self.usuario = Usuario.objects.create_user(
+            email='plan@vilas.cl', password='test1234', nombre='Planificador'
+        )
+        self.tipo = TipoEquipo.objects.create(nombre='Generador', unidad_medida=TipoEquipo.UnidadMedida.HORAS)
+
+    def _sin_verificar(self):
+        nueva = Usuario.objects.create_user(
+            email='nueva@vilas.cl', password='test1234', nombre='Nueva', email_verificado=False
+        )
+        self.client.force_login(nueva)
+        return nueva
+
+    def test_la_pantalla_de_verificacion_envia_el_primer_codigo(self):
+        from django.core import mail
+
+        nueva = self._sin_verificar()
+        respuesta = self.client.get(reverse('cuentas:verificar'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        nueva.refresh_from_db()
+        self.assertIn(nueva.codigo_verificacion, mail.outbox[0].body)
+
+        # Con un código vigente, volver a abrir la pantalla no manda otro.
+        self.client.get(reverse('cuentas:verificar'))
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_una_falla_del_correo_no_es_un_error_500(self):
+        from unittest import mock
+
+        self._sin_verificar()
+        with mock.patch('cuentas.views.enviarCodigoVerificacion', side_effect=RuntimeError('caído')), \
+                self.assertLogs('cuentas.views', level='ERROR'):
+            respuesta = self.client.get(reverse('cuentas:verificar'))
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertContains(respuesta, 'No pudimos enviar el código')
+
+            respuesta = self.client.post(reverse('cuentas:reenviar_codigo'))
+            self.assertRedirects(
+                respuesta, f"{reverse('cuentas:verificar')}?enviado=0", fetch_redirect_response=False
+            )
+
+    def test_la_busqueda_no_repite_el_prefijo_de_la_ot(self):
+        self.client.force_login(self.usuario)
+        equipo = Equipo.objects.create(tipo_equipo=self.tipo, codigo='EQ-001')
+        OrdenTrabajo.objects.create(equipo=equipo, tipo=OrdenTrabajo.Tipo.PREVENTIVA, numero_ot='OT-0042')
+
+        datos = self.client.get(reverse('cuentas:buscar'), {'q': 'OT-0042', 'formato': 'json'}).json()
+        self.assertEqual([orden['titulo'] for orden in datos['ordenes']], ['OT-0042'])
+
+    def test_el_panel_lista_los_equipos_sin_devolver(self):
+        self.client.force_login(self.usuario)
+        cliente = Cliente.objects.create(rut='11111111-1', razon_social='Cliente X')
+        equipo = Equipo.objects.create(tipo_equipo=self.tipo, codigo='EQ-001')
+        equipo.cambiarEstado(Equipo.Estado.EN_FAENA)
+        arriendo = Arriendo.objects.create(equipo=equipo, cliente=cliente, fecha_inicio=date(2026, 1, 5))
+        arriendo.cerrar(date(2026, 6, 30))
+
+        respuesta = self.client.get(reverse('cuentas:dashboard'))
+        self.assertContains(respuesta, '1 equipo sin devolver')
+
+    def test_el_donut_cubre_toda_la_flota(self):
+        self.client.force_login(self.usuario)
+        for numero, estado in enumerate(
+            [Equipo.Estado.DISPONIBLE, Equipo.Estado.EN_FAENA, Equipo.Estado.INTERNO], start=1
+        ):
+            Equipo.objects.create(tipo_equipo=self.tipo, codigo=f'EQ-{numero}', estado=estado)
+
+        donut = self.client.get(reverse('cuentas:dashboard')).context['flota_donut']
+        self.assertTrue(donut.endswith(' 100.0%'), donut)

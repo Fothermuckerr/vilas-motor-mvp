@@ -519,3 +519,46 @@ class CargarFlotaTest(TestCase):
         respuesta_lista = self.client.get(reverse('flota:equipos'))
         self.assertEqual(respuesta_lista.status_code, 200)
         self.assertContains(respuesta_lista, 'LUM-400')
+
+
+class CorreccionesEstadoEquipoTest(TestCase):
+    """Regresiones: marcar disponible y editar el estado desde la ficha."""
+
+    def setUp(self):
+        Rol.objects.get_or_create(nombre='planificador', defaults={'descripcion': 'Planificador'})
+        self.usuario = Usuario.objects.create_user(email='plan@vilas.cl', password='test1234', nombre='Planificador')
+        self.tipo = TipoEquipo.objects.create(nombre='Generador', unidad_medida=TipoEquipo.UnidadMedida.HORAS)
+        self.equipo = Equipo.objects.create(tipo_equipo=self.tipo, codigo='EQ-001')
+        self.client.force_login(self.usuario)
+
+    def test_marcar_disponible_no_saca_un_equipo_del_taller(self):
+        self.equipo.cambiarEstado(Equipo.Estado.EN_MANTENIMIENTO)
+        self.client.post(reverse('flota:marcar_disponible', args=[self.equipo.id]))
+        self.equipo.refresh_from_db()
+        self.assertEqual(self.equipo.estado, Equipo.Estado.EN_MANTENIMIENTO)
+
+    def _editar(self, estado):
+        return self.client.post(reverse('flota:editar_equipo', args=[self.equipo.pk]), {
+            'tipo_equipo': self.tipo.id,
+            'patente': '',
+            'marca': 'JCB',
+            'modelo': '',
+            'numero_serie': '',
+            'estado': estado,
+            'horometro_actual': '0.0',
+        })
+
+    def test_editar_el_estado_recuerda_de_donde_vino(self):
+        self.equipo.cambiarEstado(Equipo.Estado.INTERNO)
+        self._editar(Equipo.Estado.EN_MANTENIMIENTO)
+        self.equipo.refresh_from_db()
+        self.assertEqual(self.equipo.estado, Equipo.Estado.EN_MANTENIMIENTO)
+        self.assertEqual(self.equipo.estado_previo, Equipo.Estado.INTERNO)
+        self.assertEqual(self.equipo.marca, 'JCB')
+
+    def test_exportar_historial_con_un_codigo_con_comillas(self):
+        self.equipo.codigo = 'EQ"1'
+        self.equipo.save(update_fields=['codigo'])
+        respuesta = self.client.get(reverse('flota:exportar_historial', args=[self.equipo.pk]))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn('filename="historial_EQ\\"1_', respuesta['Content-Disposition'])

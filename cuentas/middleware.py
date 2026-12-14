@@ -1,5 +1,8 @@
 """Bloquea el uso del sistema a las cuentas que aún no confirman su correo."""
+from urllib.parse import urlencode
+
 from django.shortcuts import redirect
+from django.urls import reverse
 
 
 class VerificacionPendienteMiddleware:
@@ -54,5 +57,10 @@ class SegundoFactorMiddleware:
             and not confirmado
             and not request.path.startswith(self.RUTAS_LIBRES)
         ):
-            return redirect('cuentas:verificacion_dos_pasos')
+            destino = reverse('cuentas:verificacion_dos_pasos')
+            # Se conserva la página que se pidió (el ?next= del login, por
+            # ejemplo) para llegar a ella después del código, y no al panel.
+            if request.method == 'GET':
+                destino = f"{destino}?{urlencode({'next': request.get_full_path()})}"
+            return redirect(destino)
         return self.get_response(request)

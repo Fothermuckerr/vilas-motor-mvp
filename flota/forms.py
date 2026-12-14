@@ -23,7 +23,7 @@ class EquipoForm(forms.ModelForm):
         required=False,
         widget=forms.RadioSelect,
         label='Código del equipo',
-        help_text='El código automático usa el tipo de equipo y un correlativo, por ejemplo GEN-001.',
+        help_text='El código automático usa las primeras 8 letras del tipo de equipo y un correlativo, por ejemplo GENERADO-001.',
     )
 
     class Meta:

@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -149,15 +150,18 @@ def registrar_lectura(request, pk):
     if request.method == 'POST':
         form = LecturaDeSolicitudForm(request.POST)
         if form.is_valid() and _respeta_el_horometro(form, solicitud.equipo):
-            lectura = form.save(commit=False)
-            lectura.equipo = solicitud.equipo
-            lectura.fuente = solicitud.fuente
-            lectura.usuario = request.user
-            lectura.fecha_hora = timezone.now()
-            lectura.validada = True
-            lectura.save()
-            solicitud.cumplir(lectura)
-            solicitud.equipo.actualizarHorometro(lectura.valor)
+            # Lectura, cierre de la solicitud y horómetro del equipo van juntos:
+            # una falla a medio camino no deja la lectura sin su solicitud.
+            with transaction.atomic():
+                lectura = form.save(commit=False)
+                lectura.equipo = solicitud.equipo
+                lectura.fuente = solicitud.fuente
+                lectura.usuario = request.user
+                lectura.fecha_hora = timezone.now()
+                lectura.validada = True
+                lectura.save()
+                solicitud.cumplir(lectura)
+                solicitud.equipo.actualizarHorometro(lectura.valor)
             return redirect('horometros:index')
         return _render_pagina(request, form_lectura=form, solicitud_en_edicion=solicitud)
 

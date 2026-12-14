@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required, user_passes_test
@@ -12,12 +14,19 @@ from cuentas.busqueda import buscar_todo
 from cuentas.forms import ClienteForm, UsuarioForm, VerificacionForm
 from cuentas.models import Cliente, Usuario
 from cuentas.permisos import requiere_rol_gestion
-from cuentas.services import codigoEsValido, confirmarCuenta, enviarCodigoVerificacion
+from cuentas.services import (
+    codigoEsValido,
+    confirmarCuenta,
+    enviarCodigoVerificacion,
+    tieneCodigoVigente,
+)
 from flota.models import Equipo
 from flota.services import ESTADOS_SIN_DEVOLVER
 from horometros.models import SolicitudHorometro
 from mantencion.models import OrdenTrabajo
 from mantencion.services import UMBRAL_ALERTA_HORAS, CalculadoraProximoServicio
+
+logger = logging.getLogger(__name__)
 
 
 
@@ -116,11 +125,31 @@ def crear_usuario(request):
     return render(request, 'cuentas/crear_usuario.html', {'form': form})
 
 
+def _enviar_codigo(usuario):
+    """Manda un código nuevo; devuelve False si el correo no se pudo enviar.
+
+    Una caída del proveedor de correo no debe terminar en un error 500: la
+    pantalla avisa y la persona puede pedir otro código.
+    """
+    try:
+        enviarCodigoVerificacion(usuario)
+    except Exception:
+        logger.exception('No se pudo enviar el código de verificación a %s', usuario.email)
+        return False
+    return True
+
+
 def verificar(request):
-    """Confirma la cuenta con el código que llegó al correo."""
+    """Confirma la cuenta con el código que llegó al correo.
+
+    Si la cuenta no tiene un código vigente (primer ingreso, o el anterior ya
+    venció) se le manda uno al abrir la pantalla: antes nadie enviaba el primero
+    y la página decía "Enviamos un código" sin haberlo enviado.
+    """
     if request.user.email_verificado:
         return redirect('cuentas:dashboard')
 
+    error_envio = request.GET.get('enviado') == '0'
     if request.method == 'POST':
         form = VerificacionForm(request.POST)
         if form.is_valid():
@@ -130,18 +159,22 @@ def verificar(request):
             form.add_error('codigo', 'El código no es correcto o ya venció.')
     else:
         form = VerificacionForm()
+        if not tieneCodigoVigente(request.user):
+            error_envio = not _enviar_codigo(request.user)
 
     return render(request, 'cuentas/verificar.html', {
         'form': form,
         'reenviado': request.GET.get('enviado') == '1',
+        'error_envio': error_envio,
     })
 
 
 def reenviar_codigo(request):
     """Manda un código nuevo a la cuenta que todavía no se confirma."""
+    enviado = True
     if request.method == 'POST' and not request.user.email_verificado:
-        enviarCodigoVerificacion(request.user)
-    return redirect(f"{reverse('cuentas:verificar')}?enviado=1")
+        enviado = _enviar_codigo(request.user)
+    return redirect(f"{reverse('cuentas:verificar')}?enviado={1 if enviado else 0}")
 
 
 def dashboard(request):
@@ -194,13 +227,18 @@ def dashboard(request):
         {'nombre': 'Sin plan', 'cantidad': sum(1 for fila in filas if fila['estado_alerta'] == 'SIN_PLAN'), 'tono': 'gris'},
     ], total_equipos)
     colores_donut = {'verde': '#19a463', 'azul': '#378fe5', 'naranja': '#f5a52b', 'gris': '#a6b2bd'}
-    punto = 0
+    # Los cortes se calculan con la cantidad acumulada y no sumando porcentajes
+    # ya redondeados: tres tercios redondeados suman 99,9 % y el donut quedaba
+    # con un hueco sin color al final.
+    acumulado = 0
     segmentos_donut = []
     for item in estados_flotas:
-        siguiente = punto + item['porcentaje']
-        if item['cantidad']:
-            segmentos_donut.append(f"{colores_donut[item['tono']]} {punto}% {siguiente}%")
-        punto = siguiente
+        if not item['cantidad']:
+            continue
+        inicio = round(acumulado * 100 / total_equipos, 2)
+        acumulado += item['cantidad']
+        fin = round(acumulado * 100 / total_equipos, 2)
+        segmentos_donut.append(f"{colores_donut[item['tono']]} {inicio}% {fin}%")
 
     total_ot = OrdenTrabajo.objects.count()
     ordenes_por_estado = datos_grafico([

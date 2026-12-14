@@ -1,5 +1,8 @@
+import uuid
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -216,11 +219,16 @@ def crear_orden(request):
     if request.method == 'POST':
         form = OrdenTrabajoForm(request.POST)
         if form.is_valid():
-            orden = form.save(commit=False)
-            orden.numero_ot = 'TEMP'
-            orden.save()
-            orden.numero_ot = f'OT-{orden.id:04d}'
-            orden.save(update_fields=['numero_ot'])
+            # El número sale del id, que solo existe después del INSERT. El valor
+            # provisional es único por petición: con uno fijo ('TEMP'), dos altas
+            # simultáneas chocaban con el UNIQUE de numero_ot. Todo va en una
+            # transacción para que no quede una OT con el número provisional.
+            with transaction.atomic():
+                orden = form.save(commit=False)
+                orden.numero_ot = f'TMP-{uuid.uuid4().hex[:16]}'
+                orden.save()
+                orden.numero_ot = f'OT-{orden.id:04d}'
+                orden.save(update_fields=['numero_ot'])
             messages.success(request, f'Orden {orden.numero_ot} creada para {orden.equipo.codigo}.')
             return redirect('mantencion:detalle_orden', pk=orden.pk)
         return _render_lista(request, form_orden=form, abrir_orden=True)
@@ -282,7 +290,7 @@ def registrar_insumo(request, pk):
     """Registra un insumo real usado en la OT."""
     orden = get_object_or_404(OrdenTrabajo, pk=pk)
     if request.method == 'POST':
-        form = OrdenTrabajoInsumoForm(request.POST)
+        form = OrdenTrabajoInsumoForm(request.POST, orden=orden)
         if form.is_valid():
             orden.registrarInsumo(
                 insumo=form.cleaned_data['insumo'],
@@ -291,7 +299,7 @@ def registrar_insumo(request, pk):
             )
             return redirect('mantencion:detalle_orden', pk=orden.pk)
     else:
-        form = OrdenTrabajoInsumoForm()
+        form = OrdenTrabajoInsumoForm(orden=orden)
     return render(request, 'mantencion/registrar_insumo.html', {'form': form, 'orden': orden})
 
 
@@ -309,8 +317,9 @@ def iniciar_orden(request, pk):
     orden = get_object_or_404(OrdenTrabajo.objects.select_related('equipo'), pk=pk)
     if orden.estado == OrdenTrabajo.Estado.PROGRAMADA:
         if puedeEntrarAMantencion(orden.equipo):
-            orden.iniciar()
-            orden.equipo.cambiarEstado(Equipo.Estado.EN_MANTENIMIENTO)
+            with transaction.atomic():
+                orden.iniciar()
+                orden.equipo.cambiarEstado(Equipo.Estado.EN_MANTENIMIENTO)
             messages.success(request, f'{orden.numero_ot} en curso: {orden.equipo.codigo} pasa a mantenimiento.')
         else:
             messages.error(request, mensajeDeBloqueo(orden.equipo))
@@ -334,8 +343,11 @@ def cerrar_orden(request, pk):
     if request.method == 'POST':
         form = CerrarOrdenForm(request.POST, equipo=orden.equipo)
         if form.is_valid():
-            registrarCierreDeOrden(orden, form.cleaned_data['horometro_cierre'], request.user)
-            orden.equipo.volverDeMantenimiento()
+            # Lectura, cierre, horómetro y estado del equipo van juntos: si uno
+            # falla, ninguno queda a medias.
+            with transaction.atomic():
+                registrarCierreDeOrden(orden, form.cleaned_data['horometro_cierre'], request.user)
+                orden.equipo.volverDeMantenimiento()
             messages.success(request, f'{orden.numero_ot} cerrada.')
             return redirect('mantencion:detalle_orden', pk=orden.pk)
         return _render_detalle(request, orden, form_cierre=form, abrir_cierre=True)

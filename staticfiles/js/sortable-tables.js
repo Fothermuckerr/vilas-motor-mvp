@@ -12,25 +12,37 @@
         return normalize(cell?.dataset.sortValue || cell?.textContent || '');
     };
 
+    // Django en español escribe las fechas con hora como
+    // "14 de diciembre de 2026 a las 10:30" (o "14/12/2026 10:30" en formato
+    // corto). Sin leer la hora, esas celdas no se reconocían como fecha y se
+    // ordenaban por el primer número: el día del mes.
+    const timePart = '(?:\\s*(?:a\\s+las\\s+)?(\\d{1,2}):(\\d{2}))?';
+    const numericDate = new RegExp(`^(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{2,4})${timePart}$`);
+    const spanishDate = new RegExp(`^(\\d{1,2})\\s+de\\s+([a-záéíóúñ]+)\\s+de\\s+(\\d{4})${timePart}$`, 'i');
+
     const asDate = (value) => {
-        const match = value.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})$/);
+        const match = value.match(numericDate);
         if (match) {
-            const [, day, month, rawYear] = match;
+            const [, day, month, rawYear, hour = '0', minute = '0'] = match;
             const year = rawYear.length === 2 ? `20${rawYear}` : rawYear;
-            const timestamp = Date.UTC(Number(year), Number(month) - 1, Number(day));
+            const timestamp = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute));
             return Number.isNaN(timestamp) ? null : timestamp;
         }
 
         const spanishMonths = {
             enero: 0, febrero: 1, marzo: 2, abril: 3, mayo: 4, junio: 5,
-            julio: 6, agosto: 7, septiembre: 8, octubre: 9, noviembre: 10, diciembre: 11,
+            julio: 6, agosto: 7, septiembre: 8, setiembre: 8, octubre: 9, noviembre: 10, diciembre: 11,
         };
-        const spanishMatch = value.toLocaleLowerCase('es').match(/^(\d{1,2})\s+de\s+([a-záéíóúñ]+)\s+de\s+(\d{4})$/i);
+        const spanishMatch = value.toLocaleLowerCase('es').match(spanishDate);
         if (spanishMatch && spanishMonths[spanishMatch[2]] !== undefined) {
-            return Date.UTC(Number(spanishMatch[3]), spanishMonths[spanishMatch[2]], Number(spanishMatch[1]));
+            const [, day, monthName, year, hour = '0', minute = '0'] = spanishMatch;
+            return Date.UTC(Number(year), spanishMonths[monthName], Number(day), Number(hour), Number(minute));
         }
 
-        const timestamp = /\d/.test(value) && (/^\d{4}-\d{2}-\d{2}$/.test(value) || /[a-z]/i.test(value))
+        // Solo ISO (2026-12-14, con hora opcional). Date.parse es muy permisivo
+        // con texto: en Chrome "GH-001" y "CTA-001" daban la misma fecha (2001),
+        // y la columna de códigos de equipo no se ordenaba.
+        const timestamp = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.test(value)
             ? Date.parse(value)
             : NaN;
         return Number.isNaN(timestamp) ? null : timestamp;
@@ -65,7 +77,9 @@
 
         headers.forEach((header, column) => {
             const label = normalize(header.textContent || '');
-            const labelKey = label.toLocaleLowerCase('es');
+            // Sin quitar las tildes, "Acción" no coincidía con 'accion' y la
+            // columna de botones terminaba con un botón para ordenarla.
+            const labelKey = label.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('es');
             if (!label || excludedHeaders.has(labelKey) || header.dataset.sortable === 'false') return;
 
             const button = document.createElement('button');

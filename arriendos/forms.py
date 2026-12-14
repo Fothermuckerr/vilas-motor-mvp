@@ -33,7 +33,23 @@ class ArriendoForm(forms.ModelForm):
 
 
 class CerrarArriendoForm(forms.Form):
+    """Cierre del contrato. El arriendo llega por el constructor porque la fecha
+    de término se valida contra su fecha de inicio."""
+
     fecha_termino = forms.DateField(
         label='Fecha de término',
         widget=forms.DateInput(attrs={'type': 'date'}),
     )
+
+    def __init__(self, *args, arriendo=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.arriendo = arriendo
+
+    def clean_fecha_termino(self):
+        fecha = self.cleaned_data['fecha_termino']
+        if self.arriendo is not None and fecha < self.arriendo.fecha_inicio:
+            raise forms.ValidationError(
+                'La fecha de término no puede ser anterior a la fecha de inicio '
+                f'({self.arriendo.fecha_inicio:%d-%m-%Y}).'
+            )
+        return fecha

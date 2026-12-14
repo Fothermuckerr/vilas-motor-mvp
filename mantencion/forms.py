@@ -14,6 +14,15 @@ class OrdenTrabajoForm(forms.ModelForm):
             'fecha_programada': forms.DateInput(attrs={'type': 'date'}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Una OT en curso ya mandó su equipo al taller: cambiarle el equipo dejaría
+        # esa máquina en mantenimiento para siempre y, al cerrar, "devolvería" una
+        # que nunca entró. El equipo solo se corrige mientras la OT está programada.
+        if self.instance.pk and self.instance.estado != OrdenTrabajo.Estado.PROGRAMADA:
+            self.fields['equipo'].disabled = True
+            self.fields['equipo'].help_text = 'La OT ya está en curso: el equipo no se puede cambiar.'
+
     def clean(self):
         datos = super().clean()
         equipo = datos.get('equipo')
@@ -35,9 +44,36 @@ class OrdenTrabajoForm(forms.ModelForm):
 
 
 class OrdenTrabajoInsumoForm(forms.ModelForm):
+    """Insumo real usado en una OT.
+
+    La OT llega por el constructor porque la regla de unicidad (un insumo una
+    sola vez por OT) cruza un campo que el formulario no tiene: sin validarla
+    acá, repetir un insumo reventaba con un IntegrityError (error 500).
+    """
+
     class Meta:
         model = OrdenTrabajoInsumo
         fields = ['insumo', 'cantidad_usada', 'notas']
+
+    def __init__(self, *args, orden=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.orden = orden
+
+    def clean_cantidad_usada(self):
+        cantidad = self.cleaned_data['cantidad_usada']
+        if cantidad is not None and cantidad <= 0:
+            raise forms.ValidationError('La cantidad usada debe ser mayor que cero.')
+        return cantidad
+
+    def clean_insumo(self):
+        insumo = self.cleaned_data['insumo']
+        if (
+            self.orden is not None
+            and insumo is not None
+            and self.orden.insumos.filter(insumo=insumo).exists()
+        ):
+            raise forms.ValidationError('Este insumo ya está registrado en esta OT.')
+        return insumo
 
 
 class CerrarOrdenForm(forms.Form):

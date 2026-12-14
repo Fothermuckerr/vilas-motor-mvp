@@ -51,7 +51,7 @@
             <td>
                 {% if arriendo.estaVigente %}
                     <a class="btn btn-danger" href="{% url 'arriendos:cerrar_arriendo' arriendo.id %}">Cerrar</a>
-                {% elif arriendo.equipo.estado != 'DISPONIBLE' %}
+                {% elif arriendo.equipo.estado == 'EN_FAENA' %}
                     <button type="button" class="btn btn-secondary"
                             data-disponible="{% url 'flota:marcar_disponible' arriendo.equipo.id %}">
                         Marcar disponible

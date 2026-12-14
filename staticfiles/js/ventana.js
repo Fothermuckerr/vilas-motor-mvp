@@ -31,12 +31,20 @@ window.iniciarSelectorDeVentana = function () {
     // para no perder la preferencia ya elegida.
     var guardada = localStorage.getItem(CLAVE) || localStorage.getItem(CLAVE_ANTERIOR);
     var vieneEnLaUrl = window.location.search.indexOf('ventana=') !== -1;
+    // Una página con errores de formulario es la respuesta a un POST que no pasó
+    // la validación: recargarla con GET descartaba el error y lo que se había
+    // escrito. En ese caso la preferencia espera a la próxima visita.
+    var hayErroresDeFormulario = document.querySelector('.errorlist') !== null;
+    // Si la página ya muestra la ventana guardada, recargar no cambia nada.
+    var yaAplicada = guardada === selector.value;
 
-    // Si hay una preferencia guardada y la URL no trae ninguna, se aplica una vez.
-    if (!vieneEnLaUrl && guardada && valores.indexOf(guardada) !== -1) {
+    if (guardada && valores.indexOf(guardada) !== -1) {
         localStorage.setItem(CLAVE, guardada);
-        recargarCon({ventana: guardada});
-        return;
+        // Si hay una preferencia guardada y la URL no trae ninguna, se aplica una vez.
+        if (!vieneEnLaUrl && !hayErroresDeFormulario && !yaAplicada) {
+            recargarCon({ventana: guardada});
+            return;
+        }
     }
 
     selector.addEventListener('change', function () {

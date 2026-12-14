@@ -125,6 +125,12 @@
         window.clearTimeout(temporizador);
 
         if (texto.length < LARGO_MINIMO) {
+            // Una respuesta todavía en camino volvería a abrir el panel con
+            // resultados viejos después de borrar el texto: se cancela.
+            if (peticionEnCurso) {
+                peticionEnCurso.abort();
+                peticionEnCurso = null;
+            }
             cerrarPanel();
             return;
         }

@@ -7,7 +7,9 @@
     <h1>Confirma tu cuenta</h1>
     <p class="page-subtitle">Enviamos un código de 6 caracteres a {{ user.email }}.</p>
 
-    {% if reenviado %}
+    {% if error_envio %}
+        <div class="form-errors">No pudimos enviar el código en este momento. Prueba con «Enviar otro código» en unos minutos.</div>
+    {% elif reenviado %}
         <div class="form-errors">Te enviamos un código nuevo.</div>
     {% elif form.errors %}
         <div class="form-errors">El código no es correcto o ya venció.</div>
