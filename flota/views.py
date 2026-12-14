@@ -1,3 +1,4 @@
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -8,7 +9,7 @@ from django.views.decorators.http import require_POST
 from arriendos.models import Arriendo
 from cuentas.permisos import puedeExportar, puedeGestionar, requiere_rol_exportador, requiere_rol_gestion
 from horometros.services import fuenteSugerida
-from mantencion.models import PlanMantencion
+from mantencion.models import OrdenTrabajo, PlanMantencion, ServicioPlan
 from mantencion.services import pronosticoMantencion
 from vilas_motor.exportacion import marca_de_tiempo, respuesta_excel
 
@@ -33,15 +34,36 @@ def lista_equipos(request):
     equipos = list(equipos)
     pronosticos = pronosticoMantencion(equipos)
     # Plan de mantención de cada tipo de equipo (el primero creado, si hay varios),
-    # para el botón "Modificar mantención" de la columna Acción.
+    # para el botón "Editar plan" de la columna Acción.
     plan_por_tipo = {}
     for plan in PlanMantencion.objects.filter(
         tipo_equipo__in={e.tipo_equipo_id for e in equipos}
     ).order_by('id'):
         plan_por_tipo.setdefault(plan.tipo_equipo_id, plan.id)
+    # OT sin cerrar por equipo: con una abierta no se puede asignar otra mantención.
+    abiertas_por_equipo = {}
+    for orden in OrdenTrabajo.objects.filter(
+        equipo__in=equipos,
+    ).exclude(estado=OrdenTrabajo.Estado.CERRADA).select_related('servicio_plan').order_by('-id'):
+        abiertas_por_equipo.setdefault(orden.equipo_id, orden)
     for equipo in equipos:
         equipo.mantencion = pronosticos[equipo.id]
         equipo.plan_mantencion_id = plan_por_tipo.get(equipo.tipo_equipo_id)
+        equipo.ot_abierta = abiertas_por_equipo.get(equipo.id)
+    # Servicios del plan de cada tipo de equipo: el drawer "Asignar mantención"
+    # filtra su select con esta lista según el equipo que abrió el diálogo.
+    servicios_por_tipo = {}
+    for servicio in ServicioPlan.objects.select_related('plan__tipo_equipo').order_by(
+        'plan__tipo_equipo__nombre', 'intervalo_horas'
+    ):
+        tipo_equipo = servicio.plan.tipo_equipo
+        servicios_por_tipo.setdefault(str(tipo_equipo.id), []).append({
+            'id': servicio.id,
+            'nombre': servicio.nombre,
+            'intervalo': servicio.intervalo_horas,
+            'unidad': 'km' if tipo_equipo.unidad_medida == TipoEquipo.UnidadMedida.KM else 'h',
+        })
+    vencidos = sum(1 for equipo in equipos if equipo.mantencion['alerta'] == 'VENCIDO')
     return render(request, 'flota/equipos.html', {
         'equipos': equipos,
         'estados': Equipo.Estado.choices,
@@ -49,6 +71,8 @@ def lista_equipos(request):
         'etiqueta_estado_filtrado': estados_validos.get(estado),
         'puede_exportar': puedeExportar(request.user),
         'puede_gestionar': puedeGestionar(request.user),
+        'servicios_por_tipo': servicios_por_tipo,
+        'vencidos': vencidos,
     })
 
 
@@ -149,8 +173,9 @@ def cambiar_estado(request, pk):
     equipo = get_object_or_404(Equipo, pk=pk)
     try:
         equipo.cambiarEstado(request.POST.get('estado'))
+        messages.success(request, f'Estado de {equipo.codigo}: {equipo.get_estado_display()}.')
     except ValueError:
-        pass  # estado inválido: se ignora y la lista queda igual
+        messages.error(request, 'Estado inválido: el equipo quedó como estaba.')
     return redirect('flota:equipos')
 
 

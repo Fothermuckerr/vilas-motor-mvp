@@ -6,6 +6,10 @@
 <h1>Crear servicio</h1>
 <p class="page-subtitle">Agregar un servicio con su intervalo a un plan.</p>
 
+{% if form.errors %}
+<div class="form-errors" role="alert">Revisa los campos marcados en rojo.</div>
+{% endif %}
+
 <form method="post" class="form">
     {% csrf_token %}
     {{ form.as_p }}

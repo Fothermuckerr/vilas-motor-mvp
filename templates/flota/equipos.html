@@ -7,6 +7,13 @@
 <h1>Equipos</h1>
 <p class="page-subtitle">{% if estado_filtrado %}Mostrando: {{ etiqueta_estado_filtrado }}.{% else %}Inventario completo de la flota.{% endif %}</p>
 
+{% if vencidos %}
+<div class="aviso aviso-alerta" role="alert">
+    <strong>{{ vencidos }} equipo{{ vencidos|pluralize:"s" }} con mantención vencida.</strong>
+    Revisa la columna «Próxima mantención» y asigna una orden de trabajo.
+</div>
+{% endif %}
+
 {% if estado_filtrado %}
 <div class="active-filter"><span>Filtro activo: {{ etiqueta_estado_filtrado }}</span><a href="{% url 'flota:equipos' %}">Ver toda la flota</a></div>
 {% endif %}
@@ -18,8 +25,9 @@
     {% endif %}
 </p>
 
+<div class="tabla-equipos-contenedor">
 <div class="tabla-scroll">
-<table>
+<table class="tabla-equipos">
     <thead>
         <tr>
             <th>Código</th>
@@ -37,12 +45,12 @@
     <tbody>
         {% for equipo in equipos %}
         <tr>
-            <td><a href="{% url 'flota:detalle_equipo' equipo.id %}">{{ equipo.codigo }}</a></td>
-            <td>{{ equipo.tipo_equipo.nombre }}</td>
-            <td>{{ equipo.patente|default:"—" }}</td>
-            <td>{{ equipo.marca|default:"—" }}</td>
-            <td>{{ equipo.modelo|default:"—" }}</td>
-            <td>
+            <td data-label="Código"><a href="{% url 'flota:detalle_equipo' equipo.id %}">{{ equipo.codigo }}</a></td>
+            <td data-label="Tipo">{{ equipo.tipo_equipo.nombre }}</td>
+            <td data-label="Patente">{{ equipo.patente|default:"—" }}</td>
+            <td data-label="Marca">{{ equipo.marca|default:"—" }}</td>
+            <td data-label="Modelo">{{ equipo.modelo|default:"—" }}</td>
+            <td data-label="Estado">
                 {% if equipo.estado == 'DISPONIBLE' %}
                     <span class="badge badge-ok">{{ equipo.get_estado_display }}</span>
                 {% elif equipo.estado == 'EN_FAENA' %}
@@ -53,30 +61,47 @@
                     <span class="badge badge-neutral">{{ equipo.get_estado_display }}</span>
                 {% endif %}
             </td>
-            <td>{{ equipo.horometro_actual|floatformat:1 }}</td>
+            <td data-label="Horómetro">{{ equipo.horometro_actual|floatformat:1 }}</td>
             {% with m=equipo.mantencion %}
-            <td data-sort-value="{% if m.horometro_objetivo is not None %}{{ m.horometro_objetivo|stringformat:'.1f' }}{% else %}999999999{% endif %}">
-                {% if m.servicio %}{{ m.horometro_objetivo|floatformat:1 }} {{ m.unidad }}<br><small style="color: var(--muted)">{{ m.servicio.nombre }}</small>{% else %}—{% endif %}
+            <td data-label="Siguiente mantención" data-sort-value="{% if m.horometro_objetivo is not None %}{{ m.horometro_objetivo|stringformat:'.1f' }}{% else %}999999999{% endif %}">
+                {% if m.servicio %}
+                    <span class="objetivo-mantencion">{{ m.horometro_objetivo|floatformat:1 }} {{ m.unidad }}</span>
+                    <span class="servicio-mantencion">{{ m.servicio.nombre }}</span>
+                {% else %}—{% endif %}
             </td>
-            <td data-sort-value="{% if m.horas_restantes is not None %}{{ m.horas_restantes|stringformat:'.1f' }}{% else %}999999999{% endif %}">
+            <td data-label="Próxima mantención" data-sort-value="{% if m.horas_restantes is not None %}{{ m.horas_restantes|stringformat:'.1f' }}{% else %}999999999{% endif %}">
                 {% include 'flota/_partes/proxima_mantencion.html' with m=m %}
             </td>
-            {% endwith %}
-            <td>
+            <td data-label="Acción">
                 <div class="celda-acciones celda-acciones-equipo">
+                    {% if puede_gestionar %}
+                    <button type="button" class="btn btn-mantencion"
+                            data-asignar-mantencion
+                            data-equipo-id="{{ equipo.id }}"
+                            data-equipo-codigo="{{ equipo.codigo }}"
+                            data-equipo-tipo="{{ equipo.tipo_equipo_id }}"
+                            data-equipo-detalle="{{ equipo.tipo_equipo.nombre }} · Horómetro {{ equipo.horometro_actual|floatformat:1 }} {{ m.unidad }}"
+                            data-servicio="{% if m.servicio %}{{ m.servicio.id }}{% endif %}"
+                            data-ot-numero="{% if equipo.ot_abierta %}{{ equipo.ot_abierta.numero_ot }}{% endif %}"
+                            data-ot-servicio="{% if equipo.ot_abierta %}{{ equipo.ot_abierta.servicio_plan.nombre|default:'Sin servicio' }}{% endif %}"
+                            data-ot-estado="{% if equipo.ot_abierta %}{{ equipo.ot_abierta.get_estado_display }}{% endif %}"
+                            data-ot-url="{% if equipo.ot_abierta %}{% url 'mantencion:detalle_orden' equipo.ot_abierta.id %}{% endif %}"
+                            data-plan-url="{% if equipo.plan_mantencion_id %}{% url 'mantencion:editar_plan' equipo.plan_mantencion_id %}?desde=equipos{% else %}{% url 'mantencion:crear_plan' %}?tipo_equipo={{ equipo.tipo_equipo_id }}{% endif %}">Asignar mantención</button>
+                    {% endif %}
                     <button type="button" class="btn btn-estado"
                             data-cambiar-estado="{% url 'flota:cambiar_estado' equipo.id %}"
                             data-equipo="{{ equipo.codigo }}"
                             data-estado="{{ equipo.estado }}">Cambiar estado</button>
                     {% if puede_gestionar %}
                         {% if equipo.plan_mantencion_id %}
-                        <a class="btn btn-mantencion" href="{% url 'mantencion:editar_plan' equipo.plan_mantencion_id %}?desde=equipos">Modificar mantención</a>
+                        <a class="btn btn-plan" href="{% url 'mantencion:editar_plan' equipo.plan_mantencion_id %}?desde=equipos">Editar plan</a>
                         {% else %}
-                        <a class="btn btn-mantencion" href="{% url 'mantencion:crear_plan' %}?tipo_equipo={{ equipo.tipo_equipo_id }}">Modificar mantención</a>
+                        <a class="btn btn-plan" href="{% url 'mantencion:crear_plan' %}?tipo_equipo={{ equipo.tipo_equipo_id }}">Editar plan</a>
                         {% endif %}
                     {% endif %}
                 </div>
             </td>
+            {% endwith %}
         </tr>
         {% empty %}
         <tr>
@@ -85,6 +110,7 @@
         {% endfor %}
     </tbody>
 </table>
+</div>
 </div>
 
 <dialog id="dialogo-estado" class="dialogo-confirmacion">
@@ -108,6 +134,58 @@
     </form>
 </dialog>
 
+{% if puede_gestionar %}
+<dialog id="drawer-mantencion" class="drawer-mantencion" aria-labelledby="drawer-mantencion-titulo">
+    <div class="drawer-cabecera">
+        <div>
+            <p class="drawer-eyebrow">Nueva orden de trabajo</p>
+            <h2 id="drawer-mantencion-titulo">Asignar mantención</h2>
+            <p class="drawer-subtitulo" id="drawer-mantencion-equipo"></p>
+        </div>
+        <button type="button" class="drawer-cerrar" data-cerrar-drawer aria-label="Cerrar">×</button>
+    </div>
+    <form method="post" class="form drawer-formulario" id="formulario-mantencion"
+          action="{% url 'mantencion:crear_orden' %}">
+        {% csrf_token %}
+        <input type="hidden" name="equipo" id="id_equipo">
+        <div class="aviso aviso-alerta" id="mantencion-sin-plan" hidden>
+            Este tipo de equipo no tiene servicios en su plan de mantención.
+            <a id="mantencion-enlace-plan" href="#">Editar plan</a>
+        </div>
+        <div class="aviso aviso-alerta" id="mantencion-ot-abierta" hidden>
+            No puedes asignar este servicio hasta no terminar el anterior:
+            <strong id="mantencion-ot-detalle"></strong>.
+            <a id="mantencion-ot-enlace" href="#">Ver la orden</a>
+        </div>
+        <p>
+            <label for="id_servicio_plan">Servicio del plan</label>
+            <select name="servicio_plan" id="id_servicio_plan"></select>
+        </p>
+        <p>
+            <label for="id_tipo">Tipo de mantención</label>
+            <select name="tipo" id="id_tipo">
+                <option value="PREVENTIVA">Preventiva</option>
+                <option value="CORRECTIVA">Correctiva</option>
+            </select>
+        </p>
+        <p>
+            <label for="id_fecha_programada">Fecha programada</label>
+            <input type="date" name="fecha_programada" id="id_fecha_programada">
+        </p>
+        <p>
+            <label for="id_observaciones">Observaciones</label>
+            <textarea name="observaciones" id="id_observaciones" rows="3"></textarea>
+        </p>
+        <div class="drawer-acciones">
+            <button type="button" class="btn btn-secondary" data-cerrar-drawer>Cancelar</button>
+            <button type="submit" class="btn btn-mantencion" id="boton-asignar-mantencion">Asignar mantención</button>
+        </div>
+    </form>
+</dialog>
+{{ servicios_por_tipo|json_script:"servicios-por-tipo" }}
+{% endif %}
+
 <script src="{% static 'js/borrado.js' %}"></script>
 <script src="{% static 'js/estado-equipo.js' %}"></script>
+{% if puede_gestionar %}<script src="{% static 'js/asignar-mantencion.js' %}"></script>{% endif %}
 {% endblock %}

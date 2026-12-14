@@ -3,6 +3,7 @@ from django import forms
 from horometros.services import ValidadorDatos
 
 from .models import OrdenTrabajo, OrdenTrabajoInsumo, PlanMantencion, ServicioPlan
+from .services import mensajeDeOTAbierta, otAbiertaDeEquipo
 
 
 class OrdenTrabajoForm(forms.ModelForm):
@@ -24,6 +25,12 @@ class OrdenTrabajoForm(forms.ModelForm):
                 f'El servicio «{servicio}» pertenece al plan de otro tipo de equipo; '
                 f'elige un servicio del plan de {equipo.tipo_equipo}.',
             )
+        # Una máquina no puede tener dos mantenciones abiertas: primero se cierra
+        # (o se termina) la que ya está programada o en curso.
+        if equipo:
+            abierta = otAbiertaDeEquipo(equipo, excluir=self.instance)
+            if abierta is not None:
+                self.add_error(None, mensajeDeOTAbierta(abierta))
         return datos
 
 

@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+
+{% block title %}Mantenciones — Vilas Motor{% endblock %}
+
+{% block content %}
+<h1>Mantenciones</h1>
+<p class="page-subtitle">Equipos en mantenimiento ahora: plan, horómetro, próxima mantención y OT abierta.</p>
+
+<div class="mantenciones-lista">
+    {% for equipo in equipos %}
+    <article class="mantencion-card">
+        <header class="mantencion-card-cabecera">
+            <div>
+                <a class="mantencion-card-codigo" href="{% url 'flota:detalle_equipo' equipo.id %}">{{ equipo.codigo }}</a>
+                <p class="mantencion-card-detalle">{{ equipo.tipo_equipo.nombre }}{% if equipo.marca %} · {{ equipo.marca }}{% endif %}{% if equipo.modelo %} {{ equipo.modelo }}{% endif %}{% if equipo.patente %} · {{ equipo.patente }}{% endif %}</p>
+            </div>
+            <span class="badge badge-alerta">{{ equipo.get_estado_display }}</span>
+        </header>
+
+        <dl class="mantencion-datos">
+            <div class="mantencion-dato">
+                <dt>Plan de mantención</dt>
+                <dd>
+                    {% if equipo.plan_mantencion %}
+                        <a href="{% url 'mantencion:editar_plan' equipo.plan_mantencion.id %}">{{ equipo.plan_mantencion.nombre }}</a>
+                    {% else %}
+                        <span class="badge badge-neutral">Sin plan</span>
+                    {% endif %}
+                </dd>
+            </div>
+            <div class="mantencion-dato">
+                <dt>Horómetro actual</dt>
+                <dd><span class="mantencion-horometro">{{ equipo.horometro_actual|floatformat:1 }}</span> {{ equipo.mantencion.unidad }}</dd>
+            </div>
+            <div class="mantencion-dato">
+                <dt>Próxima mantención</dt>
+                <dd>
+                    {% if equipo.mantencion.servicio %}
+                        <span class="objetivo-mantencion">{{ equipo.mantencion.horometro_objetivo|floatformat:1 }} {{ equipo.mantencion.unidad }}</span>
+                        <span class="servicio-mantencion">{{ equipo.mantencion.servicio.nombre }}</span>
+                    {% else %}—{% endif %}
+                </dd>
+            </div>
+            <div class="mantencion-dato">
+                <dt>Vencimiento</dt>
+                <dd>{% include 'flota/_partes/proxima_mantencion.html' with m=equipo.mantencion %}</dd>
+            </div>
+            <div class="mantencion-dato">
+                <dt>Orden de trabajo</dt>
+                <dd>
+                    {% if equipo.ot_abierta %}
+                        <a href="{% url 'mantencion:detalle_orden' equipo.ot_abierta.id %}">{{ equipo.ot_abierta.numero_ot }}</a>
+                        · {{ equipo.ot_abierta.get_tipo_display }}
+                        · <span class="badge badge-{% if equipo.ot_abierta.estado == 'EN_CURSO' %}warn{% else %}neutral{% endif %}">{{ equipo.ot_abierta.get_estado_display }}</span>
+                        {% if equipo.ot_abierta.servicio_plan %}<span class="servicio-mantencion">{{ equipo.ot_abierta.servicio_plan.nombre }}</span>{% endif %}
+                    {% else %}
+                        <span class="badge badge-alerta">Sin OT abierta</span>
+                    {% endif %}
+                </dd>
+            </div>
+            <div class="mantencion-dato">
+                <dt>Fecha programada</dt>
+                <dd>{% if equipo.ot_abierta %}{{ equipo.ot_abierta.fecha_programada|default:"—" }}{% else %}—{% endif %}</dd>
+            </div>
+        </dl>
+    </article>
+    {% empty %}
+    <p class="mensaje-vacio">No hay equipos en mantenimiento.</p>
+    {% endfor %}
+</div>
+{% endblock %}

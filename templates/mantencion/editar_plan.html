@@ -1,10 +1,14 @@
 {% extends 'base.html' %}
 
-{% block title %}Modificar mantención — Vilas Motor{% endblock %}
+{% block title %}Editar plan — Vilas Motor{% endblock %}
 
 {% block content %}
-<h1>Modificar mantención</h1>
+<h1>Editar plan</h1>
 <p class="page-subtitle">{{ plan.nombre }} — {{ plan.tipo_equipo.nombre }}. Este plan aplica a todos los equipos de ese tipo.</p>
+
+{% if form.errors %}
+<div class="form-errors" role="alert">Revisa los campos marcados en rojo.</div>
+{% endif %}
 
 <form method="post" class="form">
     {% csrf_token %}

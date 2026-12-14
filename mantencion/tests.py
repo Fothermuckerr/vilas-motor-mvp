@@ -630,7 +630,7 @@ class PronosticoMantencionTest(TestCase):
 
 
 class ModificarMantencionTest(TestCase):
-    """Botón "Modificar mantención" en la lista de equipos y la pantalla del plan."""
+    """Botones "Asignar mantención" y "Editar plan" en la lista de equipos y la pantalla del plan."""
 
     def setUp(self):
         Rol.objects.get_or_create(nombre='planificador', defaults={'descripcion': 'Planificador'})
@@ -645,7 +645,8 @@ class ModificarMantencionTest(TestCase):
 
     def test_la_lista_enlaza_el_plan_del_tipo(self):
         respuesta = self.client.get(reverse('flota:equipos'))
-        self.assertContains(respuesta, 'Modificar mantención', count=2)
+        self.assertContains(respuesta, 'Asignar mantención')
+        self.assertContains(respuesta, 'Editar plan')
         self.assertContains(respuesta, reverse('mantencion:editar_plan', args=[self.plan.id]) + '?desde=equipos')
         self.assertContains(respuesta, reverse('mantencion:crear_plan') + f'?tipo_equipo={self.sin_plan.id}')
 
@@ -654,7 +655,8 @@ class ModificarMantencionTest(TestCase):
         self.usuario.rol = consulta
         self.usuario.save(update_fields=['rol'])
         respuesta = self.client.get(reverse('flota:equipos'))
-        self.assertNotContains(respuesta, 'Modificar mantención')
+        self.assertNotContains(respuesta, 'Asignar mantención')
+        self.assertNotContains(respuesta, 'Editar plan')
 
     def test_la_pantalla_del_plan_muestra_sus_servicios(self):
         respuesta = self.client.get(reverse('mantencion:editar_plan', args=[self.plan.id]) + '?desde=equipos')

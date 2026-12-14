@@ -2265,30 +2265,31 @@ th[aria-sort="descending"] .sort-button::after {
     color: #ffffff;
 }
 
-/* Columna Acción de Equipos: botones apilados, ambos del mismo ancho y con el
-   texto centrado. El ancho lo fija la etiqueta más larga, así el rojo replica
-   al azul y la columna no se estira más de lo necesario.
-   "Cambiar estado" en rojo y "Modificar mantención" en azul. */
+/* Columna Acción de Equipos: botones apilados, todos del mismo ancho y con el
+   texto centrado. El ancho lo fija la etiqueta más larga, así "Cambiar estado"
+   replica a "Asignar mantención" y "Editar plan" sin estirar la columna.
+   "Asignar mantención" en azul, "Cambiar estado" en rojo y "Editar plan" en
+   gris oscuro. */
 .celda-acciones-equipo {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 6px;
+    gap: 5px;
 }
 
 .celda-acciones-equipo .btn {
-    /* "width: 100%" dentro de la columna iguala ambos botones al ancho de la
+    /* "width: 100%" dentro de la columna iguala los botones al ancho de la
        etiqueta más larga, sin forzar scroll horizontal en la tabla. */
     width: 100%;
     white-space: nowrap;
     text-align: center;
     box-sizing: border-box;
     /* Mismo estilo que "Crear equipo" y "Exportar Excel" */
-    padding: 9px 10px;
+    padding: 7px 8px;
     border-radius: 0;
     box-shadow: none;
     font-family: 'Barlow Condensed', sans-serif;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: .03em;
     text-transform: uppercase;
@@ -2321,4 +2322,486 @@ th[aria-sort="descending"] .sort-button::after {
     background: #1e3a8a;
     border-color: #1e3a8a;
     color: #ffffff;
+}
+
+.btn.btn-plan {
+    background: #e4e4e7;
+    border: 1px solid #a1a1aa;
+    color: #18181b;
+}
+
+.btn.btn-plan:hover {
+    background: #d4d4d8;
+    border-color: #71717a;
+    color: #18181b;
+}
+
+[data-theme="dark"] .btn.btn-plan {
+    background: #2e2e33;
+    border-color: #5a5a63;
+    color: #f4f4f5;
+}
+
+[data-theme="dark"] .btn.btn-plan:hover {
+    background: #3f3f46;
+    border-color: #71717a;
+    color: #ffffff;
+}
+
+/* ===== Tabla de Equipos: vista de tarjetas cuando el ancho no alcanza ===== */
+/* El contenedor marca el ancho real disponible para la tabla (no el del
+   viewport): con barra lateral, zoom o ventana angosta la tabla de diez
+   columnas pasa a fichas para no recortar la columna Acción. */
+.tabla-equipos-contenedor {
+    width: 100%;
+    container-type: inline-size;
+    container-name: tabla-equipos;
+}
+
+/* En escritorio se aprieta el relleno de esta tabla para que las diez
+   columnas entren dentro del ancho máximo del panel (1260px). */
+.tabla-equipos th {
+    font-size: 12px;
+}
+
+.tabla-equipos td {
+    padding: 10px 8px;
+    font-size: 13px;
+}
+
+.tabla-equipos .sort-button {
+    padding: 10px 8px;
+    gap: 4px;
+}
+
+@container tabla-equipos (max-width: 1020px) {
+    .tabla-equipos-contenedor .tabla-scroll {
+        overflow: visible;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .tabla-scroll > .tabla-equipos {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        overflow: visible;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .tabla-equipos thead {
+        display: none;
+    }
+
+    .tabla-equipos tbody {
+        display: grid;
+        gap: 12px;
+    }
+
+    .tabla-equipos tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 18px;
+        padding: 12px 16px 14px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface);
+        box-shadow: var(--sombra);
+        box-sizing: border-box;
+    }
+
+    .tabla-equipos tbody tr:nth-child(even) {
+        background: var(--surface);
+    }
+
+    .tabla-equipos tbody tr:hover {
+        background: var(--hover);
+    }
+
+    .tabla-equipos tbody td {
+        display: block;
+        padding: 7px 0;
+        border-bottom: 1px solid var(--border);
+        border-radius: 0;
+        font-size: 14px;
+        white-space: normal;
+        text-align: left;
+    }
+
+    .tabla-equipos tbody tr:last-child td {
+        border-bottom: 1px solid var(--border);
+    }
+
+    .tabla-equipos tbody tr:last-child td,
+    .tabla-equipos tbody tr:last-child td:first-child,
+    .tabla-equipos tbody tr:last-child td:last-child {
+        border-radius: 0;
+    }
+
+    .tabla-equipos tbody td::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 2px;
+        color: var(--muted);
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+    }
+
+    .tabla-equipos tbody td[data-label="Código"],
+    .tabla-equipos tbody td[data-label="Acción"] {
+        grid-column: 1 / -1;
+    }
+
+    .tabla-equipos tbody td[data-label="Código"] {
+        padding-bottom: 6px;
+    }
+
+    .tabla-equipos tbody td[data-label="Código"] a {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: .03em;
+    }
+
+    .tabla-equipos tbody td[data-label="Acción"] {
+        padding: 10px 0 0;
+        border-bottom: 0;
+    }
+
+    .tabla-equipos tbody tr:last-child td[data-label="Acción"] {
+        border-bottom: 0;
+    }
+
+    .tabla-equipos tbody td[data-label="Acción"]::before {
+        display: none;
+    }
+
+    .tabla-equipos tbody td[colspan] {
+        grid-column: 1 / -1;
+        border-bottom: 0;
+    }
+
+    .tabla-equipos tbody td:not([data-label])::before {
+        content: none;
+    }
+
+    .tabla-equipos .celda-acciones-equipo {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+
+    .tabla-equipos .celda-acciones-equipo .btn {
+        width: 100%;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 8px;
+        font-size: 14px;
+    }
+
+    .tabla-equipos .celda-acciones-equipo .btn-mantencion {
+        grid-column: 1 / -1;
+    }
+
+    .tabla-equipos .celda-acciones-equipo .btn:only-child {
+        grid-column: 1 / -1;
+    }
+
+    [data-theme="dark"] .tabla-equipos tbody tr,
+    [data-theme="dark"] .tabla-equipos tbody tr:nth-child(even) {
+        background: #161618;
+        border-color: #3b3b42;
+    }
+
+    [data-theme="dark"] .tabla-equipos tbody tr:hover {
+        background: #1c1c1f;
+    }
+
+    [data-theme="dark"] .tabla-equipos tbody td {
+        border-bottom-color: #3b3b42;
+    }
+}
+
+@container tabla-equipos (max-width: 560px) {
+    .tabla-equipos tbody tr {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tabla-equipos .celda-acciones-equipo {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ===== Drawer lateral: Asignar mantención ===== */
+/* El diálogo vive pegado al borde derecho y ocupa todo el alto, para
+   asignar la OT sin salir del inventario de equipos. */
+.drawer-mantencion {
+    position: fixed;
+    inset: 0 0 0 auto;
+    margin: 0;
+    padding: 0;
+    width: min(440px, 100vw);
+    max-width: 100vw;
+    height: 100%;
+    max-height: 100%;
+    border: 0;
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: -16px 0 36px rgba(0, 0, 0, .35);
+    overflow-y: auto;
+}
+
+.drawer-mantencion::backdrop {
+    background: rgba(0, 0, 0, .55);
+}
+
+.drawer-mantencion[open] {
+    animation: drawer-entrar .2s ease-out;
+}
+
+.drawer-cabecera {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 20px 22px 14px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+.drawer-eyebrow {
+    color: #e10600;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+.drawer-cabecera h2 {
+    margin: 2px 0 4px;
+    font-size: 30px;
+    line-height: 1.05;
+}
+
+.drawer-subtitulo {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.drawer-cerrar {
+    flex: 0 0 auto;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.drawer-cerrar:hover,
+.drawer-cerrar:focus-visible {
+    background: var(--hover);
+}
+
+.drawer-formulario {
+    padding: 18px 22px 26px;
+}
+
+.drawer-acciones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+[data-theme="dark"] .drawer-mantencion {
+    background: #161618;
+    border-left-color: #36363a;
+}
+
+[data-theme="dark"] .drawer-cabecera {
+    background: #161618;
+    border-bottom-color: #36363a;
+}
+
+[data-theme="dark"] .drawer-acciones {
+    border-top-color: #36363a;
+}
+
+/* ===== Avisos, toasts y errores de formulario ===== */
+.aviso.aviso-alerta {
+    background: #ffe5e5;
+    color: #b30000;
+    border-color: #f0b3b3;
+}
+
+[data-theme="dark"] .aviso.aviso-alerta {
+    background: #48191c;
+    color: #ffb1ac;
+    border-color: #8f3936;
+}
+
+.toast.toast-success {
+    border-left-color: #157f3b;
+}
+
+.toast.toast-warning {
+    border-left-color: #d98a00;
+}
+
+.form p:has(.errorlist) input,
+.form p:has(.errorlist) select,
+.form p:has(.errorlist) textarea {
+    border-color: #b30000;
+}
+
+/* ===== Jerarquía de la tabla de Equipos ===== */
+.objetivo-mantencion {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.servicio-mantencion {
+    display: block;
+    margin-top: 1px;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.tabla-equipos td[data-label="Horómetro"] {
+    font-variant-numeric: tabular-nums;
+}
+
+.tabla-equipos .badge {
+    white-space: nowrap;
+}
+
+.drawer-formulario select:disabled,
+.drawer-formulario input:disabled,
+.drawer-formulario textarea:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* ===== Mantenciones: ficha por equipo en taller ===== */
+.mantenciones-lista {
+    display: grid;
+    gap: 14px;
+}
+
+.mantencion-card {
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: var(--sombra);
+}
+
+.mantencion-card-cabecera {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.mantencion-card-codigo {
+    color: var(--text);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-decoration: none;
+}
+
+.mantencion-card-codigo:hover {
+    text-decoration: underline;
+}
+
+.mantencion-card-detalle {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.mantencion-datos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 18px;
+    margin: 0;
+}
+
+.mantencion-dato {
+    display: grid;
+    gap: 2px;
+    align-content: start;
+}
+
+.mantencion-dato dt {
+    color: var(--muted);
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.mantencion-dato dd {
+    margin: 0;
+    font-size: 15px;
+}
+
+.mantencion-dato dd a {
+    color: var(--naranja);
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.mantencion-dato dd a:hover {
+    text-decoration: underline;
+}
+
+[data-theme="dark"] .mantencion-dato dd a {
+    color: #ff716c;
+}
+
+.mantencion-horometro {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+@media (max-width: 760px) {
+    .mantencion-datos {
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    }
 }

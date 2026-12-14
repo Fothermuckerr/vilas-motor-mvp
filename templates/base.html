@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'styles.css' %}?v=20261117-2">
+    <link rel="stylesheet" href="{% static 'styles.css' %}?v=20261214-4">
     {% block extra_css %}{% endblock %}
 </head>
 <body class="{% if user.is_authenticated %}app-body{% endif %}">
@@ -20,7 +20,8 @@
         <a href="{% url 'cuentas:dashboard' %}"><span>⌂</span>Dashboard</a>
         <a href="{% url 'flota:equipos' %}"><span>▣</span>Flota</a>
         <a href="{% url 'mantencion:ordenes_trabajo' %}"><span>▤</span>Órdenes de trabajo</a>
-        <a href="{% url 'mantencion:planes' %}"><span>⚒</span>Mantención</a>
+        <a href="{% url 'mantencion:mantenciones' %}"><span>⚒</span>Mantenciones</a>
+        <a href="{% url 'mantencion:planes' %}"><span>⚙</span>Planes de mantención</a>
         <a href="{% url 'horometros:index' %}"><span>◷</span>Horómetros</a>
         <a href="{% url 'arriendos:arriendos' %}"><span>⌘</span>Arriendos</a>
         <a href="{% url 'cuentas:catalogos' %}"><span>▤</span>Catálogos</a>

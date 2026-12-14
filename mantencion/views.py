@@ -19,7 +19,7 @@ from .forms import (
     ServicioPlanForm,
 )
 from .models import OrdenTrabajo, PlanMantencion, ServicioPlan
-from .services import registrarCierreDeOrden
+from .services import pronosticoMantencion, registrarCierreDeOrden
 
 
 def lista_planes(request):
@@ -31,6 +31,39 @@ def lista_planes(request):
         total_ots=Count('ordenes_trabajo')
     ).order_by('intervalo_horas')
     return render(request, 'mantencion/planes.html', {'planes': planes, 'servicios': servicios})
+
+
+def lista_mantenciones(request):
+    """Equipos en mantenimiento ahora: plan, horómetro, pronóstico y OT abierta.
+
+    Es la vista operativa del taller: lo primero que se mira de una máquina en
+    mantenimiento es su plan, su horómetro y cuánto falta para la próxima
+    mantención, además de la OT que la tiene en el taller.
+    """
+    equipos = list(
+        Equipo.objects.filter(estado=Equipo.Estado.EN_MANTENIMIENTO)
+        .select_related('tipo_equipo')
+        .order_by('codigo')
+    )
+    pronosticos = pronosticoMantencion(equipos)
+    planes_por_tipo = {}
+    for plan in PlanMantencion.objects.filter(
+        tipo_equipo__in={equipo.tipo_equipo_id for equipo in equipos}
+    ).order_by('id'):
+        planes_por_tipo.setdefault(plan.tipo_equipo_id, plan)
+    abiertas = {}
+    for orden in (
+        OrdenTrabajo.objects.filter(equipo__in=equipos)
+        .exclude(estado=OrdenTrabajo.Estado.CERRADA)
+        .select_related('servicio_plan')
+        .order_by('-id')
+    ):
+        abiertas.setdefault(orden.equipo_id, orden)
+    for equipo in equipos:
+        equipo.mantencion = pronosticos[equipo.id]
+        equipo.plan_mantencion = planes_por_tipo.get(equipo.tipo_equipo_id)
+        equipo.ot_abierta = abiertas.get(equipo.id)
+    return render(request, 'mantencion/mantenciones.html', {'equipos': equipos})
 
 
 def _render_lista(request, form_orden=None, abrir_orden=False):
@@ -74,7 +107,8 @@ def crear_plan(request):
     if request.method == 'POST':
         form = PlanMantencionForm(request.POST)
         if form.is_valid():
-            form.save()
+            plan = form.save()
+            messages.success(request, f'Plan «{plan.nombre}» creado.')
             return redirect('mantencion:planes')
     else:
         # Desde la lista de equipos llega con el tipo ya elegido.
@@ -86,7 +120,7 @@ def crear_plan(request):
 def editar_plan(request, pk):
     """Edita un plan de mantención y muestra sus servicios para modificarlos.
 
-    Es el destino del botón "Modificar mantención" de la lista de equipos: con
+    Es el destino del botón "Editar plan" de la lista de equipos: con
     ?desde=equipos, guardar o cancelar devuelve a esa lista.
     """
     plan = get_object_or_404(PlanMantencion.objects.select_related('tipo_equipo'), pk=pk)
@@ -96,6 +130,7 @@ def editar_plan(request, pk):
         form = PlanMantencionForm(request.POST, instance=plan)
         if form.is_valid():
             form.save()
+            messages.success(request, f'Plan «{plan.nombre}» actualizado.')
             return redirect(volver)
     else:
         form = PlanMantencionForm(instance=plan)
@@ -129,7 +164,8 @@ def crear_servicio(request):
     if request.method == 'POST':
         form = ServicioPlanForm(request.POST)
         if form.is_valid():
-            form.save()
+            servicio = form.save()
+            messages.success(request, f'Servicio «{servicio.nombre}» agregado a {servicio.plan.nombre}.')
             return redirect('mantencion:planes')
     else:
         form = ServicioPlanForm(initial={'plan': request.GET.get('plan')})
@@ -148,6 +184,7 @@ def editar_servicio(request, pk):
         form = ServicioPlanForm(request.POST, instance=servicio)
         if form.is_valid():
             form.save()
+            messages.success(request, f'Servicio «{servicio.nombre}» actualizado.')
             return redirect('mantencion:planes')
     else:
         form = ServicioPlanForm(instance=servicio)
@@ -184,6 +221,7 @@ def crear_orden(request):
             orden.save()
             orden.numero_ot = f'OT-{orden.id:04d}'
             orden.save(update_fields=['numero_ot'])
+            messages.success(request, f'Orden {orden.numero_ot} creada para {orden.equipo.codigo}.')
             return redirect('mantencion:detalle_orden', pk=orden.pk)
         return _render_lista(request, form_orden=form, abrir_orden=True)
 
@@ -206,6 +244,7 @@ def editar_orden(request, pk):
         form = OrdenTrabajoForm(request.POST, instance=orden)
         if form.is_valid():
             form.save()
+            messages.success(request, f'Orden {orden.numero_ot} actualizada.')
             return redirect('mantencion:detalle_orden', pk=orden.pk)
     else:
         form = OrdenTrabajoForm(instance=orden)
@@ -272,6 +311,7 @@ def iniciar_orden(request, pk):
         if puedeEntrarAMantencion(orden.equipo):
             orden.iniciar()
             orden.equipo.cambiarEstado(Equipo.Estado.EN_MANTENIMIENTO)
+            messages.success(request, f'{orden.numero_ot} en curso: {orden.equipo.codigo} pasa a mantenimiento.')
         else:
             messages.error(request, mensajeDeBloqueo(orden.equipo))
     return redirect('mantencion:ordenes_trabajo')
@@ -296,6 +336,7 @@ def cerrar_orden(request, pk):
         if form.is_valid():
             registrarCierreDeOrden(orden, form.cleaned_data['horometro_cierre'], request.user)
             orden.equipo.volverDeMantenimiento()
+            messages.success(request, f'{orden.numero_ot} cerrada.')
             return redirect('mantencion:detalle_orden', pk=orden.pk)
         return _render_detalle(request, orden, form_cierre=form, abrir_cierre=True)
 

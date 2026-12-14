@@ -84,6 +84,9 @@
     <form method="post" class="form" id="formulario-crear-orden"
           action="{% url 'mantencion:crear_orden' %}">
         {% csrf_token %}
+        {% if form_orden.errors %}
+        <div class="form-errors" role="alert">No se pudo crear la orden: revisa el aviso en rojo.</div>
+        {% endif %}
         {{ form_orden.as_p }}
         <div class="dialogo-acciones">
             <button type="button" class="btn btn-danger" data-cerrar-dialogo>No</button>

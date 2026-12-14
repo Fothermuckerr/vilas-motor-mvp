@@ -6,6 +6,7 @@ app_name = 'mantencion'
 
 urlpatterns = [
     path('planes/', views.lista_planes, name='planes'),
+    path('mantenciones/', views.lista_mantenciones, name='mantenciones'),
     path('planes/nueva/', views.crear_plan, name='crear_plan'),
     path('planes/<int:pk>/editar/', views.editar_plan, name='editar_plan'),
     path('planes/<int:pk>/borrar/', views.borrar_plan, name='borrar_plan'),

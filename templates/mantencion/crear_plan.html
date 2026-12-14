@@ -6,6 +6,10 @@
 <h1>Crear plan de mantención</h1>
 <p class="page-subtitle">Asociar un plan a un tipo de equipo.</p>
 
+{% if form.errors %}
+<div class="form-errors" role="alert">Revisa los campos marcados en rojo.</div>
+{% endif %}
+
 <form method="post" class="form">
     {% csrf_token %}
     {{ form.as_p }}

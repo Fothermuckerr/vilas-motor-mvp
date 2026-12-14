@@ -156,3 +156,25 @@ def registrarCierreDeOrden(orden, valor, usuario):
     orden.cerrar(valor)
     orden.equipo.actualizarHorometro(valor)
     return lectura
+
+
+def otAbiertaDeEquipo(equipo, excluir=None):
+    """OT sin cerrar de un equipo, o None si no tiene.
+
+    Regla de negocio: una máquina no puede tener dos mantenciones abiertas a la
+    vez. Si hay una PROGRAMADA o EN_CURSO, hay que terminarla antes de asignar
+    otra; el formulario de OT y la lista de equipos preguntan acá.
+    """
+    abiertas = OrdenTrabajo.objects.filter(equipo=equipo).exclude(estado=OrdenTrabajo.Estado.CERRADA)
+    if excluir is not None and excluir.pk:
+        abiertas = abiertas.exclude(pk=excluir.pk)
+    return abiertas.select_related('servicio_plan').order_by('-id').first()
+
+
+def mensajeDeOTAbierta(orden):
+    """Explica por qué el equipo no acepta otra mantención asignada."""
+    servicio = orden.servicio_plan.nombre if orden.servicio_plan_id else 'Sin servicio'
+    return (
+        'No puedes asignar este servicio hasta no terminar el anterior: '
+        f'{orden.numero_ot} · {servicio} · {orden.get_estado_display()}.'
+    )
