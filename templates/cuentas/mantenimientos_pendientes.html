@@ -26,7 +26,7 @@
     <article class="kpi-card kpi-warning">
         <span class="kpi-label">Próximas</span>
         <strong class="kpi-value">{{ servicios_por_vencer }}</strong>
-        <span class="kpi-detail">dentro del umbral configurado</span>
+        <span class="kpi-detail">a menos de {{ umbral_alerta }} de vencer</span>
     </article>
 </section>
 
@@ -34,14 +34,14 @@
     <div class="section-title-row"><div><h2>Equipos que requieren mantención</h2><p>Programa la orden de trabajo directamente desde esta lista.</p></div></div>
     <div class="table-card">
         <table>
-            <thead><tr><th>Equipo</th><th>Tipo</th><th>Próximo servicio</th><th>Horas restantes</th><th>Prioridad</th><th>Acción</th></tr></thead>
+            <thead><tr><th>Equipo</th><th>Tipo</th><th>Próximo servicio</th><th>Restante</th><th>Prioridad</th><th>Acción</th></tr></thead>
             <tbody>
                 {% for fila in filas %}
                 <tr>
                     <td><a href="{% url 'flota:detalle_equipo' fila.equipo.id %}">{{ fila.equipo.codigo }}</a></td>
                     <td>{{ fila.equipo.tipo_equipo.nombre }}</td>
                     <td>{{ fila.proximo.nombre }}</td>
-                    <td>{{ fila.horas_restantes|floatformat:"0" }}</td>
+                    <td>{{ fila.horas_restantes|floatformat:"0" }} {{ fila.unidad }}</td>
                     <td>{% if fila.estado_alerta == 'VENCIDO' %}<span class="badge badge-alerta">Vencida</span>{% else %}<span class="badge badge-warn">Próxima</span>{% endif %}</td>
                     <td><a class="btn btn-primary" href="{% url 'mantencion:crear_orden' %}?equipo={{ fila.equipo.id }}&servicio={{ fila.proximo.id }}">Crear OT</a></td>
                 </tr>

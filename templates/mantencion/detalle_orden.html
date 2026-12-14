@@ -22,12 +22,12 @@
 <table>
     <tbody>
         <tr><th>Equipo</th><td>{{ orden.equipo.codigo }}</td></tr>
-        <tr><th>Servicio</th><td>{{ orden.servicio_plan|default:"—" }}</td></tr>
+        <tr><th>Servicio</th><td>{% if orden.servicio_plan %}{{ orden.servicio_plan.nombre }}{% if orden.servicio_plan.intervalo_horas %} (cada {{ orden.servicio_plan.intervalo_horas }} {{ orden.equipo.unidad_corta }}){% endif %}{% else %}—{% endif %}</td></tr>
         <tr><th>Tipo</th><td>{{ orden.get_tipo_display }}</td></tr>
         <tr><th>Estado</th><td>{{ orden.get_estado_display }}</td></tr>
         <tr><th>Fecha programada</th><td>{{ orden.fecha_programada|default:"—" }}</td></tr>
         <tr><th>Fecha ejecución</th><td>{{ orden.fecha_ejecucion|default:"—" }}</td></tr>
-        <tr><th>Horómetro cierre</th><td>{{ orden.horometro_cierre|default:"—" }}</td></tr>
+        <tr><th>{{ orden.equipo.nombre_lectura|capfirst }} de cierre</th><td>{% if orden.horometro_cierre is not None %}{{ orden.horometro_cierre }} {{ orden.equipo.unidad_corta }}{% else %}—{% endif %}</td></tr>
         <tr><th>Observaciones</th><td>{{ orden.observaciones|default:"—" }}</td></tr>
     </tbody>
 </table>
@@ -60,8 +60,8 @@
 <dialog id="dialogo-cerrar-orden" class="dialogo-confirmacion"
         {% if abrir_cierre %}data-abrir-al-cargar="si"{% endif %}>
     <p class="dialogo-contexto">
-        Horómetro del equipo {{ orden.equipo.codigo }} al cerrar la orden
-        {{ orden.numero_ot }}. Horómetro actual: {{ orden.equipo.horometro_actual }}.
+        {{ orden.equipo.nombre_lectura|capfirst }} del equipo {{ orden.equipo.codigo }} al cerrar la orden
+        {{ orden.numero_ot }}. {{ orden.equipo.nombre_lectura|capfirst }} actual: {{ orden.equipo.horometro_actual }} {{ orden.equipo.unidad_corta }}.
         La lectura no puede ser menor.
     </p>
     <form method="post" class="form" id="formulario-cerrar-orden"

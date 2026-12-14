@@ -9,10 +9,10 @@ from vilas_motor.exportacion import (
 
 TITULOS_ORDENES = [
     'N° OT', 'Equipo', 'Tipo', 'Estado', 'Servicio',
-    'Fecha programada', 'Fecha ejecución', 'Horómetro de cierre', 'Observaciones',
+    'Fecha programada', 'Fecha ejecución', 'Lectura de cierre', 'Unidad', 'Observaciones',
 ]
 
-ANCHOS_ORDENES = [14, 16, 14, 14, 26, 18, 16, 20, 40]
+ANCHOS_ORDENES = [14, 16, 14, 14, 26, 18, 16, 18, 8, 40]
 
 
 def construir_libro_ordenes(ordenes):
@@ -31,6 +31,7 @@ def construir_libro_ordenes(ordenes):
             orden.fecha_programada,
             orden.fecha_ejecucion,
             float(orden.horometro_cierre) if orden.horometro_cierre is not None else '',
+            orden.equipo.unidad_corta,
             orden.observaciones or '',
         ])
         fila += 1

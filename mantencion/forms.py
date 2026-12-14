@@ -16,6 +16,14 @@ class OrdenTrabajoForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # Cada servicio se ofrece con su intervalo en la unidad de su tipo de
+        # equipo ("cada 250 h", "cada 10.000 km"): la lista mezcla planes de
+        # máquinas que se miden distinto.
+        servicio = self.fields['servicio_plan']
+        servicio.queryset = ServicioPlan.objects.select_related('plan__tipo_equipo').order_by(
+            'plan__tipo_equipo__nombre', 'intervalo_horas'
+        )
+        servicio.label_from_instance = etiquetaDeServicio
         # Una OT en curso ya mandó su equipo al taller: cambiarle el equipo dejaría
         # esa máquina en mantenimiento para siempre y, al cerrar, "devolvería" una
         # que nunca entró. El equipo solo se corrige mientras la OT está programada.
@@ -77,11 +85,12 @@ class OrdenTrabajoInsumoForm(forms.ModelForm):
 
 
 class CerrarOrdenForm(forms.Form):
-    """Cierra una OT con el horómetro que reportó el técnico.
+    """Cierra una OT con la lectura que reportó el técnico.
 
     El equipo llega por el constructor porque la regla no depende solo del dato:
-    el horómetro no retrocede, y contra qué compararlo lo sabe el equipo, no el
-    formulario.
+    la lectura no retrocede, y contra qué compararla lo sabe el equipo, no el
+    formulario. El equipo también dice si se pide el horómetro (horas) o el
+    kilometraje (km).
     """
 
     horometro_cierre = forms.DecimalField(
@@ -93,14 +102,42 @@ class CerrarOrdenForm(forms.Form):
     def __init__(self, *args, equipo=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.equipo = equipo
+        if equipo is not None:
+            self.fields['horometro_cierre'].label = (
+                f'{equipo.nombre_lectura.capitalize()} de cierre ({equipo.unidad_corta})'
+            )
 
     def clean_horometro_cierre(self):
         valor = self.cleaned_data['horometro_cierre']
         if self.equipo is not None and not ValidadorDatos().validar(self.equipo, valor):
+            lectura = self.equipo.nombre_lectura
             raise forms.ValidationError(
-                'El horómetro de cierre no puede ser menor al horómetro actual del equipo.'
+                f'El {lectura} de cierre no puede ser menor al {lectura} actual del equipo.'
             )
         return valor
+
+
+def etiquetaDeServicio(servicio):
+    """"250 HORAS · Grúa horquilla (cada 250 h)": el intervalo con su unidad."""
+    tipo = servicio.plan.tipo_equipo
+    if servicio.intervalo_horas:
+        return f'{servicio.nombre} · {tipo.nombre} (cada {servicio.intervalo_horas} {tipo.unidad_corta})'
+    return f'{servicio.nombre} · {tipo.nombre}'
+
+
+class SelectConUnidad(forms.Select):
+    """Select de planes que deja en cada opción la unidad de su tipo de equipo.
+
+    Con eso la pantalla cambia la etiqueta del intervalo ("horas" o
+    "kilómetros") apenas se elige el plan, sin preguntarle al servidor.
+    """
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        opcion = super().create_option(name, value, label, selected, index, subindex, attrs)
+        plan = getattr(value, 'instance', None)
+        if plan is not None:
+            opcion['attrs']['data-unidad'] = plan.tipo_equipo.unidad_larga
+        return opcion
 
 
 class PlanMantencionForm(forms.ModelForm):
@@ -108,8 +145,46 @@ class PlanMantencionForm(forms.ModelForm):
         model = PlanMantencion
         fields = ['tipo_equipo', 'nombre']
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # El tipo de equipo decide en qué se miden los intervalos del plan.
+        self.fields['tipo_equipo'].label_from_instance = (
+            lambda tipo: f'{tipo.nombre} (por {tipo.unidad_larga})'
+        )
+
 
 class ServicioPlanForm(forms.ModelForm):
+    """Servicio de un plan. El intervalo va en la unidad del tipo de equipo del
+    plan: horas de uso o kilómetros recorridos."""
+
     class Meta:
         model = ServicioPlan
         fields = ['plan', 'nombre', 'intervalo_horas', 'descripcion']
+        widgets = {'plan': SelectConUnidad(attrs={'data-plan-con-unidad': ''})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        plan = self.fields['plan']
+        plan.queryset = PlanMantencion.objects.select_related('tipo_equipo').order_by('nombre')
+        plan.label_from_instance = (
+            lambda p: f'{p.nombre} — {p.tipo_equipo.nombre} (por {p.tipo_equipo.unidad_larga})'
+        )
+
+        intervalo = self.fields['intervalo_horas']
+        intervalo.widget.attrs['data-intervalo-con-unidad'] = ''
+        intervalo.help_text = 'Se mide en horas de uso o en kilómetros, según el tipo de equipo del plan.'
+        tipo = self._tipo_del_plan()
+        intervalo.label = f'Intervalo ({tipo.unidad_larga})' if tipo else 'Intervalo'
+
+    def _tipo_del_plan(self):
+        """Tipo de equipo del plan ya elegido (al editar, por ?plan= o en el POST)."""
+        if self.instance.pk and self.instance.plan_id:
+            return self.instance.plan.tipo_equipo
+        id_plan = self.data.get('plan') if self.is_bound else self.initial.get('plan')
+        if not id_plan:
+            return None
+        try:
+            plan = PlanMantencion.objects.select_related('tipo_equipo').get(pk=id_plan)
+        except (PlanMantencion.DoesNotExist, ValueError, TypeError):
+            return None
+        return plan.tipo_equipo

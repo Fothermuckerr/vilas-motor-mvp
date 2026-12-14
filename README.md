@@ -140,6 +140,15 @@ python manage.py cargar_flota --archivo "C:\ruta\Equipos.xlsx"             # car
 - Se puede ejecutar varias veces: no duplica equipos ni toca su estado u horómetro.
 - `iniciar_local.bat` la ejecuta solo si existe `flota/datos/Equipos.xlsx`.
 
+## Horas o kilómetros
+
+Cada tipo de equipo se mide en horas (horómetro) o en kilómetros (kilometraje),
+y la mantención lo toma en cuenta sola: los intervalos de los planes, el
+pronóstico, el cierre de las OT, las bandejas y los Excel usan la unidad del
+tipo de equipo. El margen de aviso también es distinto: por defecto, un servicio
+pasa a "por vencer" a 100 horas de su vencimiento en las máquinas con horómetro
+y a 1.000 km en los vehículos (`UMBRAL_ALERTA_HORAS`, `UMBRAL_ALERTA_KM`).
+
 ## Código de equipo
 
 Al crear un equipo se elige cómo se asigna el código:
@@ -162,6 +171,7 @@ El código no se puede cambiar al editar el equipo.
 | `BREVO_API_KEY`, `BREVO_REMITENTE` | Envío de correo por la API de Brevo (necesario en Vercel, que bloquea SMTP) |
 | `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_HOST`, `EMAIL_PORT` | Envío por SMTP (Gmail por defecto) si no hay clave de Brevo |
 | `LOGIN_MAX_INTENTOS`, `LOGIN_BLOQUEO_SEGUNDOS` | Intentos fallidos permitidos y duración del bloqueo (por defecto 5 y 900) |
+| `UMBRAL_ALERTA_HORAS`, `UMBRAL_ALERTA_KM` | Margen en que una mantención pasa a "por vencer": en horas para los equipos con horómetro y en km para los que se miden por kilometraje (por defecto 100 y 1000) |
 
 Las contraseñas deben tener al menos 12 caracteres.
 

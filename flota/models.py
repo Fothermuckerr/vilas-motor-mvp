@@ -20,6 +20,28 @@ class TipoEquipo(models.Model):
     def __str__(self):
         return self.nombre
 
+    # Cómo se nombra la medida en pantalla. Los equipos por kilómetros (camiones,
+    # camionetas, remolques) llevan odómetro; el resto, horómetro. El campo
+    # horometro_actual del equipo guarda uno u otro según esta unidad.
+    @property
+    def es_por_kilometros(self):
+        return self.unidad_medida == self.UnidadMedida.KM
+
+    @property
+    def unidad_corta(self):
+        """'km' u 'h', para poner junto a un número."""
+        return 'km' if self.es_por_kilometros else 'h'
+
+    @property
+    def unidad_larga(self):
+        """'kilómetros' u 'horas', para etiquetas y textos."""
+        return 'kilómetros' if self.es_por_kilometros else 'horas'
+
+    @property
+    def nombre_lectura(self):
+        """'kilometraje' u 'horómetro': cómo se llama la lectura del equipo."""
+        return 'kilometraje' if self.es_por_kilometros else 'horómetro'
+
 
 class Equipo(models.Model):
     """Inventario de equipos: la ficha física de cada máquina."""
@@ -60,6 +82,16 @@ class Equipo(models.Model):
 
     def __str__(self):
         return self.codigo
+
+    @property
+    def unidad_corta(self):
+        """'km' u 'h', según cómo se mide el tipo de equipo."""
+        return self.tipo_equipo.unidad_corta
+
+    @property
+    def nombre_lectura(self):
+        """'kilometraje' u 'horómetro', según cómo se mide el tipo de equipo."""
+        return self.tipo_equipo.nombre_lectura
 
     def cambiarEstado(self, estado):
         """Transiciona el estado del equipo y persiste el cambio.

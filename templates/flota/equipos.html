@@ -36,7 +36,7 @@
             <th>Marca</th>
             <th>Modelo</th>
             <th>Estado</th>
-            <th>Horómetro</th>
+            <th>Horómetro / km</th>
             <th>Siguiente mantención</th>
             <th>Próxima mantención</th>
             <th>Acción</th>
@@ -61,7 +61,7 @@
                     <span class="badge badge-neutral">{{ equipo.get_estado_display }}</span>
                 {% endif %}
             </td>
-            <td data-label="Horómetro">{{ equipo.horometro_actual|floatformat:1 }}</td>
+            <td data-label="Horómetro / km" data-sort-value="{{ equipo.horometro_actual|stringformat:'.1f' }}">{{ equipo.horometro_actual|floatformat:1 }} {{ equipo.unidad_corta }}</td>
             {% with m=equipo.mantencion %}
             <td data-label="Siguiente mantención" data-sort-value="{% if m.horometro_objetivo is not None %}{{ m.horometro_objetivo|stringformat:'.1f' }}{% else %}999999999{% endif %}">
                 {% if m.servicio %}
@@ -80,7 +80,7 @@
                             data-equipo-id="{{ equipo.id }}"
                             data-equipo-codigo="{{ equipo.codigo }}"
                             data-equipo-tipo="{{ equipo.tipo_equipo_id }}"
-                            data-equipo-detalle="{{ equipo.tipo_equipo.nombre }} · Horómetro {{ equipo.horometro_actual|floatformat:1 }} {{ m.unidad }}"
+                            data-equipo-detalle="{{ equipo.tipo_equipo.nombre }} · {{ equipo.nombre_lectura|capfirst }} {{ equipo.horometro_actual|floatformat:1 }} {{ m.unidad }}"
                             data-servicio="{% if m.servicio %}{{ m.servicio.id }}{% endif %}"
                             data-ot-numero="{% if equipo.ot_abierta %}{{ equipo.ot_abierta.numero_ot }}{% endif %}"
                             data-ot-servicio="{% if equipo.ot_abierta %}{{ equipo.ot_abierta.servicio_plan.nombre|default:'Sin servicio' }}{% endif %}"

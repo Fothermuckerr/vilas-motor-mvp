@@ -18,6 +18,7 @@
         <tr>
             <th>Nombre</th>
             <th>Tipo de equipo</th>
+            <th>Se mide en</th>
             <th>Acción</th>
         </tr>
     </thead>
@@ -26,6 +27,7 @@
         <tr>
             <td>{{ plan.nombre }}</td>
             <td>{{ plan.tipo_equipo.nombre }}</td>
+            <td>{{ plan.tipo_equipo.unidad_larga|capfirst }}</td>
             <td>
                 <div class="celda-acciones">
                     <a class="btn btn-secondary" href="{% url 'mantencion:editar_plan' plan.id %}">Editar</a>
@@ -38,7 +40,7 @@
         </tr>
         {% empty %}
         <tr>
-            <td colspan="3">No hay planes registrados.</td>
+            <td colspan="4">No hay planes registrados.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -50,7 +52,7 @@
         <tr>
             <th>Nombre</th>
             <th>Plan</th>
-            <th>Intervalo (horas)</th>
+            <th>Intervalo</th>
             <th>Acción</th>
         </tr>
     </thead>
@@ -59,7 +61,7 @@
         <tr>
             <td>{{ servicio.nombre }}</td>
             <td>{{ servicio.plan.nombre }}</td>
-            <td>{{ servicio.intervalo_horas|default:"—" }}</td>
+            <td data-sort-value="{{ servicio.intervalo_horas|default:'' }}">{% if servicio.intervalo_horas %}{{ servicio.intervalo_horas }} {{ servicio.plan.tipo_equipo.unidad_corta }}{% else %}—{% endif %}</td>
             <td>
                 <div class="celda-acciones">
                     <a class="btn btn-secondary" href="{% url 'mantencion:editar_servicio' servicio.id %}">Editar</a>

@@ -10,10 +10,10 @@ from vilas_motor.exportacion import (
 
 TITULOS_FLOTA = [
     'Código', 'Tipo', 'Marca', 'Modelo', 'Patente',
-    'N° de serie', 'Estado', 'Horómetro', 'Última señal',
+    'N° de serie', 'Estado', 'Horómetro / km', 'Unidad', 'Última señal',
 ]
 
-ANCHOS_FLOTA = [16, 22, 16, 18, 12, 18, 18, 12, 18]
+ANCHOS_FLOTA = [16, 22, 16, 18, 12, 18, 18, 14, 8, 18]
 
 TITULOS_HISTORIAL = ['N°', 'OT', 'FECHA', 'MANTENIMIENTO', 'HORÓMETRO/KILOMETRAJE']
 
@@ -30,11 +30,13 @@ def _descripcion_equipo(equipo):
     return ' - '.join(partes)
 
 
-def _texto_mantenimiento(orden):
-    """Traduce el servicio de la OT al texto de la planilla: "250 HORAS"."""
+def _texto_mantenimiento(orden, equipo):
+    """Traduce el servicio de la OT al texto de la planilla: "250 HORAS" o
+    "10000 KM", según cómo se mide el equipo."""
     servicio = orden.servicio_plan
     if servicio and servicio.intervalo_horas:
-        return f'{servicio.intervalo_horas} HORAS'
+        unidad = 'KM' if equipo.tipo_equipo.es_por_kilometros else 'HORAS'
+        return f'{servicio.intervalo_horas} {unidad}'
     if servicio:
         return servicio.nombre
     return orden.get_tipo_display()
@@ -56,6 +58,7 @@ def construir_libro_flota(equipos):
             equipo.numero_serie or '',
             equipo.get_estado_display(),
             float(equipo.horometro_actual),
+            equipo.unidad_corta,
             equipo.ultima_senal,
         ])
         fila += 1
@@ -96,7 +99,7 @@ def construir_libro_historial(equipo):
             numero,
             orden.numero_ot,
             fecha,
-            _texto_mantenimiento(orden),
+            _texto_mantenimiento(orden, equipo),
             float(orden.horometro_cierre) if orden.horometro_cierre is not None else '',
         ])
         fila += 1

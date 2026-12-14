@@ -16,7 +16,7 @@ from mantencion.models import (
     ServicioPlan,
     ServicioPlanInsumo,
 )
-from mantencion.services import CalculadoraProximoServicio
+from mantencion.services import CalculadoraProximoServicio, pronosticoMantencion
 
 
 class CalculadoraProximoServicioTest(TestCase):
@@ -755,3 +755,108 @@ class CorreccionesOrdenTrabajoTest(TestCase):
         orden = OrdenTrabajo.objects.get(equipo=self.equipo)
         self.assertRedirects(respuesta, reverse('mantencion:detalle_orden', args=[orden.id]))
         self.assertEqual(orden.numero_ot, f'OT-{orden.id:04d}')
+
+
+class MantencionPorHorasOKilometrosTest(TestCase):
+    """La mantención usa la unidad del tipo de equipo: horas o kilómetros."""
+
+    def setUp(self):
+        Rol.objects.get_or_create(nombre='planificador', defaults={'descripcion': 'Planificador'})
+        self.usuario = Usuario.objects.create_user(email='plan@vilas.cl', password='test1234', nombre='Planificador')
+        self.client.force_login(self.usuario)
+
+        self.grua = TipoEquipo.objects.create(nombre='Grúa horquilla', unidad_medida=TipoEquipo.UnidadMedida.HORAS)
+        self.camion = TipoEquipo.objects.create(nombre='Camión', unidad_medida=TipoEquipo.UnidadMedida.KM)
+        plan_grua = PlanMantencion.objects.create(tipo_equipo=self.grua, nombre='Plan grúas')
+        self.plan_camion = PlanMantencion.objects.create(tipo_equipo=self.camion, nombre='Plan camiones')
+        ServicioPlan.objects.create(plan=plan_grua, nombre='250 HORAS', intervalo_horas=250)
+        self.servicio_camion = ServicioPlan.objects.create(
+            plan=self.plan_camion, nombre='10000 KM', intervalo_horas=10000
+        )
+        # A los dos les faltan 150 de su unidad para el servicio.
+        self.equipo_grua = Equipo.objects.create(
+            tipo_equipo=self.grua, codigo='GH-001', horometro_actual=Decimal('100.0')
+        )
+        self.equipo_camion = Equipo.objects.create(
+            tipo_equipo=self.camion, codigo='CAM-001', horometro_actual=Decimal('9850.0')
+        )
+
+    def test_cada_equipo_usa_el_margen_de_su_unidad(self):
+        """150 h de margen es estar al día; 150 km es estar por vencer."""
+        pronostico = pronosticoMantencion([self.equipo_grua, self.equipo_camion])
+
+        grua = pronostico[self.equipo_grua.id]
+        camion = pronostico[self.equipo_camion.id]
+        self.assertEqual((grua['alerta'], grua['unidad'], grua['umbral']), ('AL_DIA', 'h', 100))
+        self.assertEqual((camion['alerta'], camion['unidad'], camion['umbral']), ('POR_VENCER', 'km', 1000))
+
+    def test_el_margen_se_configura_por_unidad(self):
+        with self.settings(UMBRAL_ALERTA_KM=100, UMBRAL_ALERTA_HORAS=200):
+            pronostico = pronosticoMantencion([self.equipo_grua, self.equipo_camion])
+        self.assertEqual(pronostico[self.equipo_grua.id]['alerta'], 'POR_VENCER')
+        self.assertEqual(pronostico[self.equipo_camion.id]['alerta'], 'AL_DIA')
+
+    def test_la_bandeja_por_vencer_incluye_el_camion_en_km(self):
+        respuesta = self.client.get(reverse('cuentas:mantenimientos_por_vencer'))
+        filas = respuesta.context['filas']
+        self.assertEqual([fila['equipo'].codigo for fila in filas], ['CAM-001'])
+        self.assertContains(respuesta, '150 km')
+        self.assertContains(respuesta, '100 horas o 1.000 km')
+
+    def _orden_en_curso(self, equipo):
+        orden = OrdenTrabajo.objects.create(equipo=equipo, tipo=OrdenTrabajo.Tipo.PREVENTIVA, numero_ot=f'OT-{equipo.codigo}')
+        orden.iniciar()
+        return orden
+
+    def test_el_cierre_de_un_camion_pide_el_kilometraje(self):
+        orden = self._orden_en_curso(self.equipo_camion)
+        respuesta = self.client.get(reverse('mantencion:detalle_orden', args=[orden.id]))
+        self.assertContains(respuesta, 'Kilometraje de cierre (km)')
+        self.assertContains(respuesta, f'Kilometraje actual: {localize(self.equipo_camion.horometro_actual)} km')
+
+        respuesta = self.client.post(reverse('mantencion:cerrar_orden', args=[orden.id]), {'horometro_cierre': '9000.0'})
+        self.assertFormError(
+            respuesta.context['form_cierre'],
+            'horometro_cierre',
+            'El kilometraje de cierre no puede ser menor al kilometraje actual del equipo.',
+        )
+
+    def test_el_cierre_de_una_grua_pide_el_horometro(self):
+        orden = self._orden_en_curso(self.equipo_grua)
+        respuesta = self.client.get(reverse('mantencion:detalle_orden', args=[orden.id]))
+        self.assertContains(respuesta, 'Horómetro de cierre (h)')
+
+    def test_el_formulario_de_servicio_usa_la_unidad_del_plan(self):
+        from mantencion.forms import ServicioPlanForm
+
+        form = ServicioPlanForm(initial={'plan': self.plan_camion.id})
+        self.assertEqual(form.fields['intervalo_horas'].label, 'Intervalo (kilómetros)')
+        self.assertIn('data-unidad="kilómetros"', str(form['plan']))
+
+        editar = ServicioPlanForm(instance=ServicioPlan.objects.get(nombre='250 HORAS'))
+        self.assertEqual(editar.fields['intervalo_horas'].label, 'Intervalo (horas)')
+
+    def test_la_ot_ofrece_los_servicios_con_su_unidad(self):
+        respuesta = self.client.get(reverse('mantencion:ordenes_trabajo'))
+        self.assertContains(respuesta, 'cada 250 h')
+        self.assertContains(respuesta, 'cada 10000 km')
+
+    def test_los_planes_muestran_el_intervalo_con_su_unidad(self):
+        respuesta = self.client.get(reverse('mantencion:planes'))
+        self.assertContains(respuesta, '10000 km')
+        self.assertContains(respuesta, '250 h')
+        self.assertNotContains(respuesta, 'Intervalo (horas)')
+
+    def test_el_historial_en_excel_dice_km_para_un_camion(self):
+        OrdenTrabajo.objects.create(
+            equipo=self.equipo_camion, servicio_plan=self.servicio_camion, tipo=OrdenTrabajo.Tipo.PREVENTIVA,
+            numero_ot='OT-777', estado=OrdenTrabajo.Estado.CERRADA, horometro_cierre=Decimal('9800.0'),
+        )
+        respuesta = self.client.get(reverse('flota:exportar_historial', args=[self.equipo_camion.id]))
+        hoja = load_workbook(BytesIO(respuesta.content)).active
+        self.assertEqual(hoja['D11'].value, '10000 KM')
+
+        respuesta = self.client.get(reverse('mantencion:exportar_ordenes'))
+        hoja = load_workbook(BytesIO(respuesta.content)).active
+        self.assertEqual(hoja['I1'].value, 'Unidad')
+        self.assertEqual(hoja['I2'].value, 'km')

@@ -227,3 +227,10 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # seguidos para un mismo correo, el ingreso queda bloqueado LOGIN_BLOQUEO_SEGUNDOS.
 LOGIN_MAX_INTENTOS = int(os.getenv('LOGIN_MAX_INTENTOS', '5'))
 LOGIN_BLOQUEO_SEGUNDOS = int(os.getenv('LOGIN_BLOQUEO_SEGUNDOS', str(15 * 60)))
+
+# Margen antes del vencimiento en que una mantención pasa a "por vencer". Cada
+# equipo usa el de su unidad: 100 horas de uso para los que llevan horómetro y
+# 1.000 km para los que se miden por kilometraje (100 km es menos de un día de
+# ruta para un camión, así que el aviso llegaba tarde).
+UMBRAL_ALERTA_HORAS = int(os.getenv('UMBRAL_ALERTA_HORAS', '100'))
+UMBRAL_ALERTA_KM = int(os.getenv('UMBRAL_ALERTA_KM', '1000'))

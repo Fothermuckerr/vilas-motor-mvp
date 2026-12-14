@@ -24,37 +24,32 @@ from flota.models import Equipo
 from flota.services import ESTADOS_SIN_DEVOLVER
 from horometros.models import SolicitudHorometro
 from mantencion.models import OrdenTrabajo
-from mantencion.services import UMBRAL_ALERTA_HORAS, CalculadoraProximoServicio
+from mantencion.services import pronosticoMantencion, textoDeUmbrales
 
 logger = logging.getLogger(__name__)
 
 
 
 def _pronostico_mantencion(equipos):
-    """Calcula el estado del próximo servicio para cada equipo de la flota."""
-    calculadora = CalculadoraProximoServicio(umbral_alerta_horas=UMBRAL_ALERTA_HORAS)
+    """Calcula el estado del próximo servicio para cada equipo de la flota.
+
+    Sale de pronosticoMantencion, así que cada equipo se evalúa en su unidad
+    (horas o km) y con el margen de aviso que le corresponde. Antes había una
+    copia de la regla con un único umbral de 100 para todos.
+    """
+    pronosticos = pronosticoMantencion(equipos)
     filas = []
-    vencidos = 0
-    por_vencer = 0
-    pronosticos = calculadora.proximosServicios(equipos)
     for equipo in equipos:
-        proximo, horas_restantes = pronosticos[equipo.id]
-        if proximo is None:
-            estado_alerta = 'SIN_PLAN'
-        elif horas_restantes < 0:
-            estado_alerta = 'VENCIDO'
-            vencidos += 1
-        elif horas_restantes <= UMBRAL_ALERTA_HORAS:
-            estado_alerta = 'POR_VENCER'
-            por_vencer += 1
-        else:
-            estado_alerta = 'AL_DIA'
+        pronostico = pronosticos[equipo.id]
         filas.append({
             'equipo': equipo,
-            'proximo': proximo,
-            'horas_restantes': horas_restantes,
-            'estado_alerta': estado_alerta,
+            'proximo': pronostico['servicio'],
+            'horas_restantes': pronostico['horas_restantes'],
+            'estado_alerta': pronostico['alerta'],
+            'unidad': pronostico['unidad'],
         })
+    vencidos = sum(1 for fila in filas if fila['estado_alerta'] == 'VENCIDO')
+    por_vencer = sum(1 for fila in filas if fila['estado_alerta'] == 'POR_VENCER')
     return filas, vencidos, por_vencer
 
 
@@ -265,7 +260,7 @@ def dashboard(request):
             estado=OrdenTrabajo.Estado.CERRADA
         ).count(),
         'equipos_sin_devolver': equipos_sin_devolver,
-        'umbral_alerta': UMBRAL_ALERTA_HORAS,
+        'umbral_alerta': textoDeUmbrales(),
         'estados_flotas': estados_flotas,
         'salud_mantencion': salud_mantencion,
         'flota_donut': ', '.join(segmentos_donut) or '#e9eeeb 0 100%',
@@ -289,7 +284,7 @@ def _render_bandeja_mantencion(request, estados_alerta, titulo, descripcion, men
         'filas': filas_bandeja,
         'servicios_vencidos': vencidos,
         'servicios_por_vencer': por_vencer,
-        'umbral_alerta': UMBRAL_ALERTA_HORAS,
+        'umbral_alerta': textoDeUmbrales(),
     })
 
 
@@ -299,7 +294,7 @@ def mantenimientos_pendientes(request):
         request,
         {'VENCIDO', 'POR_VENCER'},
         'Mantenciones por atender',
-        f'Equipos con servicio vencido o dentro de las próximas {UMBRAL_ALERTA_HORAS} horas.',
+        f'Equipos con servicio vencido o a menos de {textoDeUmbrales()} de vencer, según se midan por horómetro o kilometraje.',
         'No hay mantenciones por atender. La flota está al día.',
     )
 
@@ -321,7 +316,7 @@ def mantenimientos_por_vencer(request):
         request,
         {'POR_VENCER'},
         'Mantenciones por vencer',
-        f'Servicios que se deben programar dentro de las próximas {UMBRAL_ALERTA_HORAS} horas.',
+        f'Servicios a menos de {textoDeUmbrales()} de vencer, según se midan por horómetro o kilometraje.',
         'No hay mantenciones próximas dentro del umbral.',
     )
 

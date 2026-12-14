@@ -63,7 +63,7 @@ def lista_equipos(request):
             'id': servicio.id,
             'nombre': servicio.nombre,
             'intervalo': servicio.intervalo_horas,
-            'unidad': 'km' if tipo_equipo.unidad_medida == TipoEquipo.UnidadMedida.KM else 'h',
+            'unidad': tipo_equipo.unidad_corta,
         })
     vencidos = sum(1 for equipo in equipos if equipo.mantencion['alerta'] == 'VENCIDO')
     return render(request, 'flota/equipos.html', {

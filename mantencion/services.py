@@ -1,27 +1,74 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.utils import timezone
 
+from flota.models import TipoEquipo
 from horometros.models import LecturaHorometro
 
 from .models import OrdenTrabajo, ServicioPlan
 
-# Horas antes del vencimiento en que un servicio pasa a "por vencer".
-UMBRAL_ALERTA_HORAS = 100
+
+def umbralesDeAlerta():
+    """Margen de aviso por unidad de medida: {'HORAS': 100, 'KM': 1000}.
+
+    Se lee de settings en cada llamada para que cambiarlo (o sobreescribirlo en
+    una prueba) no exija reiniciar nada.
+    """
+    return {
+        TipoEquipo.UnidadMedida.HORAS: settings.UMBRAL_ALERTA_HORAS,
+        TipoEquipo.UnidadMedida.KM: settings.UMBRAL_ALERTA_KM,
+    }
+
+
+def umbralDeAlerta(tipo_equipo):
+    """Margen en que un servicio pasa a "por vencer", en la unidad del tipo de equipo.
+
+    Un mismo número no sirve para los dos: 100 horas de uso son semanas de
+    trabajo de una grúa, pero 100 km son menos de un día de ruta de un camión.
+    """
+    umbrales = umbralesDeAlerta()
+    return umbrales.get(tipo_equipo.unidad_medida, umbrales[TipoEquipo.UnidadMedida.HORAS])
+
+
+def _con_miles(numero):
+    """1000 -> '1.000', como se escriben los números en Chile."""
+    return f'{numero:,}'.replace(',', '.')
+
+
+def textoDeUmbrales():
+    """Margen de aviso en palabras, para las bandejas: "100 horas o 1.000 km"."""
+    umbrales = umbralesDeAlerta()
+    return (
+        f'{_con_miles(umbrales[TipoEquipo.UnidadMedida.HORAS])} horas o '
+        f'{_con_miles(umbrales[TipoEquipo.UnidadMedida.KM])} km'
+    )
 
 
 class CalculadoraProximoServicio:
     """Calcula cuándo corresponde la próxima mantención de un equipo.
 
     Regla de negocio: un equipo pertenece a un tipo de equipo, que tiene planes,
-    y cada plan tiene servicios con un intervalo de horas. El próximo servicio es
-    aquel cuyo vencimiento está más cerca, medido como la diferencia entre el
-    horómetro actual del equipo y el horómetro de cierre de su última OT cerrada
-    para ese servicio.
+    y cada plan tiene servicios con un intervalo. El próximo servicio es aquel
+    cuyo vencimiento está más cerca, medido como la diferencia entre la lectura
+    actual del equipo y la lectura de cierre de su última OT cerrada para ese
+    servicio.
+
+    El intervalo y las lecturas están en la unidad del tipo de equipo: horas de
+    uso (horómetro) o kilómetros (kilometraje). La cuenta es la misma; lo que
+    cambia es el margen de aviso, que sale de umbralDeAlerta si no se fija uno.
     """
 
-    def __init__(self, umbral_alerta_horas):
+    def __init__(self, umbral_alerta_horas=None):
+        # Con un umbral fijo se usa ese para todos los equipos; sin él, cada uno
+        # usa el de su unidad de medida.
         self.umbral_alerta_horas = umbral_alerta_horas
+
+    def umbralPara(self, equipo):
+        """Margen de aviso que corresponde al equipo."""
+        if self.umbral_alerta_horas is not None:
+            return self.umbral_alerta_horas
+        return umbralDeAlerta(equipo.tipo_equipo)
 
     def serviciosDelEquipo(self, equipo):
         """Servicios con intervalo definido para el tipo de equipo."""
@@ -45,7 +92,7 @@ class CalculadoraProximoServicio:
         return ultima.horometro_cierre if ultima else Decimal('0.0')
 
     def horasRestantes(self, equipo, servicio):
-        """Horas que faltan para vencer el intervalo del servicio (negativo si venció)."""
+        """Horas o km que faltan para vencer el intervalo del servicio (negativo si venció)."""
         ultimo = self.ultimoHorometroMantencion(equipo, servicio)
         horas_transcurridas = equipo.horometro_actual - ultimo
         return Decimal(servicio.intervalo_horas) - horas_transcurridas
@@ -62,7 +109,7 @@ class CalculadoraProximoServicio:
         proximo = servicio or self.calcularProximoServicio(equipo)
         if proximo is None:
             return False
-        return self.horasRestantes(equipo, proximo) <= self.umbral_alerta_horas
+        return self.horasRestantes(equipo, proximo) <= self.umbralPara(equipo)
 
     def proximosServicios(self, equipos):
         """Versión en bloque de calcularProximoServicio/horasRestantes para varios equipos.
@@ -98,29 +145,33 @@ class CalculadoraProximoServicio:
         return resultado
 
 
-def pronosticoMantencion(equipos, umbral_alerta_horas=UMBRAL_ALERTA_HORAS):
+def pronosticoMantencion(equipos, umbral_alerta_horas=None):
     """Próxima mantención de cada equipo según el plan de su tipo de equipo.
 
-    Devuelve {id_equipo: dict} con:
+    Todo va en la unidad del equipo: horas para los que llevan horómetro y km
+    para los que se miden por kilometraje. Devuelve {id_equipo: dict} con:
       - servicio: el servicio del plan que vence primero (o None si no hay plan).
-      - horas_restantes: horas de uso que faltan para ese servicio (negativo si venció).
-      - horometro_objetivo: lectura del horómetro en la que corresponde hacerlo.
-      - horas_vencidas: horas de atraso en positivo, solo si el servicio venció.
+      - horas_restantes: horas o km que faltan para ese servicio (negativo si venció).
+      - horometro_objetivo: lectura (horómetro o kilometraje) en la que corresponde hacerlo.
+      - horas_vencidas: atraso en positivo, solo si el servicio venció.
       - alerta: SIN_PLAN, VENCIDO, POR_VENCER o AL_DIA (misma regla que el dashboard).
       - unidad: 'h' u 'km', según cómo se mide el tipo de equipo.
+      - umbral: margen de aviso aplicado, en esa misma unidad.
     """
     equipos = list(equipos)
+    por_id = {equipo.id: equipo for equipo in equipos}
     calculadora = CalculadoraProximoServicio(umbral_alerta_horas=umbral_alerta_horas)
     resultado = {}
     for id_equipo, (servicio, horas) in calculadora.proximosServicios(equipos).items():
-        equipo = next(e for e in equipos if e.id == id_equipo)
+        equipo = por_id[id_equipo]
+        umbral = calculadora.umbralPara(equipo)
         if servicio is None:
             alerta, objetivo = 'SIN_PLAN', None
         else:
             objetivo = equipo.horometro_actual + horas
             if horas < 0:
                 alerta = 'VENCIDO'
-            elif horas <= umbral_alerta_horas:
+            elif horas <= umbral:
                 alerta = 'POR_VENCER'
             else:
                 alerta = 'AL_DIA'
@@ -130,7 +181,8 @@ def pronosticoMantencion(equipos, umbral_alerta_horas=UMBRAL_ALERTA_HORAS):
             'horometro_objetivo': objetivo,
             'horas_vencidas': -horas if alerta == 'VENCIDO' else None,
             'alerta': alerta,
-            'unidad': 'km' if equipo.tipo_equipo.unidad_medida == 'KM' else 'h',
+            'unidad': equipo.tipo_equipo.unidad_corta,
+            'umbral': umbral,
         }
     return resultado
 

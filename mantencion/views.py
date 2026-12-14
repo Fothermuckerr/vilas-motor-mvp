@@ -141,7 +141,7 @@ def editar_plan(request, pk):
         'form': form,
         'plan': plan,
         'servicios': plan.servicios.order_by('intervalo_horas'),
-        'unidad': 'km' if plan.tipo_equipo.unidad_medida == 'KM' else 'h',
+        'unidad': plan.tipo_equipo.unidad_corta,
         'desde_equipos': desde_equipos,
         'volver': volver,
     })
@@ -279,7 +279,9 @@ def _render_detalle(request, orden, form_cierre=None, abrir_cierre=False):
 def detalle_orden(request, pk):
     """Ficha de una OT con sus insumos usados."""
     orden = get_object_or_404(
-        OrdenTrabajo.objects.select_related('equipo', 'servicio_plan').prefetch_related('insumos__insumo'),
+        OrdenTrabajo.objects.select_related('equipo__tipo_equipo', 'servicio_plan').prefetch_related(
+            'insumos__insumo'
+        ),
         pk=pk,
     )
     return _render_detalle(request, orden)
@@ -336,7 +338,7 @@ def cerrar_orden(request, pk):
     horómetro y lo devuelve al estado del que vino: un equipo interno sigue siendo
     interno después del taller.
     """
-    orden = get_object_or_404(OrdenTrabajo.objects.select_related('equipo'), pk=pk)
+    orden = get_object_or_404(OrdenTrabajo.objects.select_related('equipo__tipo_equipo'), pk=pk)
     if orden.estado != OrdenTrabajo.Estado.EN_CURSO:
         return redirect('mantencion:detalle_orden', pk=orden.pk)
 
@@ -378,7 +380,7 @@ def exportar_ordenes(request):
     archivo trae solo las abiertas.
     """
     filtro_estado = request.GET.get('estado')
-    ordenes = OrdenTrabajo.objects.select_related('equipo', 'servicio_plan').order_by('-id')
+    ordenes = OrdenTrabajo.objects.select_related('equipo__tipo_equipo', 'servicio_plan').order_by('-id')
 
     if filtro_estado == 'ABIERTAS':
         ordenes = ordenes.exclude(estado=OrdenTrabajo.Estado.CERRADA)

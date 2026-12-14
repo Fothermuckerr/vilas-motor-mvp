@@ -372,7 +372,7 @@ class ExportacionFlotaTest(TestCase):
 
         self.assertEqual(respuesta.status_code, 200)
         hoja = self._hoja(respuesta)
-        self.assertIsNotNone(hoja['I2'].value)
+        self.assertIsNotNone(hoja['J2'].value)
 
     def test_exportar_flota_respeta_el_filtro(self):
         respuesta = self.client.get(reverse('flota:exportar_flota'), {'estado': 'EN_FAENA'})

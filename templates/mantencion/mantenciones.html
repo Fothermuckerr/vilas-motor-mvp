@@ -4,7 +4,7 @@
 
 {% block content %}
 <h1>Mantenciones</h1>
-<p class="page-subtitle">Equipos en mantenimiento ahora: plan, horómetro, próxima mantención y OT abierta.</p>
+<p class="page-subtitle">Equipos en mantenimiento ahora: plan, horómetro o kilometraje, próxima mantención y OT abierta.</p>
 
 <div class="mantenciones-lista">
     {% for equipo in equipos %}
@@ -29,7 +29,7 @@
                 </dd>
             </div>
             <div class="mantencion-dato">
-                <dt>Horómetro actual</dt>
+                <dt>{{ equipo.nombre_lectura|capfirst }} actual</dt>
                 <dd><span class="mantencion-horometro">{{ equipo.horometro_actual|floatformat:1 }}</span> {{ equipo.mantencion.unidad }}</dd>
             </div>
             <div class="mantencion-dato">
