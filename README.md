@@ -145,7 +145,9 @@ python manage.py cargar_flota --archivo "C:\ruta\Equipos.xlsx"             # car
 Cada tipo de equipo se mide en horas (horómetro) o en kilómetros (kilometraje),
 y la mantención lo toma en cuenta sola: los intervalos de los planes, el
 pronóstico, el cierre de las OT, las bandejas y los Excel usan la unidad del
-tipo de equipo. El margen de aviso también es distinto: por defecto, un servicio
+tipo de equipo. Al crear o editar un servicio, el intervalo se escribe en dos
+campos: la cantidad y la unidad. La unidad viene bloqueada y se marca sola con
+la del tipo de equipo del plan. El margen de aviso también es distinto: por defecto, un servicio
 pasa a "por vencer" a 100 horas de su vencimiento en las máquinas con horómetro
 y a 1.000 km en los vehículos (`UMBRAL_ALERTA_HORAS`, `UMBRAL_ALERTA_KM`).
 

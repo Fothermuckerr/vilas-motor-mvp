@@ -826,15 +826,43 @@ class MantencionPorHorasOKilometrosTest(TestCase):
         respuesta = self.client.get(reverse('mantencion:detalle_orden', args=[orden.id]))
         self.assertContains(respuesta, 'Horómetro de cierre (h)')
 
-    def test_el_formulario_de_servicio_usa_la_unidad_del_plan(self):
+    def test_el_intervalo_va_en_cantidad_y_unidad(self):
+        """La unidad va en su propio campo, bloqueado y marcado según el plan."""
         from mantencion.forms import ServicioPlanForm
 
         form = ServicioPlanForm(initial={'plan': self.plan_camion.id})
-        self.assertEqual(form.fields['intervalo_horas'].label, 'Intervalo (kilómetros)')
-        self.assertIn('data-unidad="kilómetros"', str(form['plan']))
+        self.assertEqual(form.fields['intervalo_horas'].label, 'Intervalo')
+        self.assertTrue(form.fields['unidad'].disabled)
+        self.assertEqual(form['unidad'].value(), 'KM')
+        self.assertIn('data-unidad="KM"', str(form['plan']))
 
         editar = ServicioPlanForm(instance=ServicioPlan.objects.get(nombre='250 HORAS'))
-        self.assertEqual(editar.fields['intervalo_horas'].label, 'Intervalo (horas)')
+        self.assertEqual(editar['unidad'].value(), 'HORAS')
+
+        sin_plan = ServicioPlanForm()
+        self.assertEqual(sin_plan['unidad'].value(), None)
+
+    def test_la_pantalla_de_servicio_marca_la_unidad_del_plan(self):
+        respuesta = self.client.get(reverse('mantencion:crear_servicio') + f'?plan={self.plan_camion.id}')
+        self.assertContains(respuesta, '<option value="KM" selected>Kilómetros</option>', html=True)
+        self.assertContains(respuesta, 'data-unidad-del-plan')
+        self.assertContains(respuesta, 'disabled')
+
+    def test_la_unidad_enviada_no_cambia_nada(self):
+        """Aunque llegue otra unidad en el POST, manda la del tipo de equipo."""
+        respuesta = self.client.post(reverse('mantencion:crear_servicio'), {
+            'plan': self.plan_camion.id,
+            'nombre': '20000 KM',
+            'intervalo_horas': '20000',
+            'unidad': 'HORAS',
+            'descripcion': '',
+        })
+        self.assertRedirects(respuesta, reverse('mantencion:planes'))
+        servicio = ServicioPlan.objects.get(nombre='20000 KM')
+        self.assertTrue(servicio.plan.tipo_equipo.es_por_kilometros)
+
+        respuesta = self.client.get(reverse('mantencion:planes'))
+        self.assertContains(respuesta, '20000 km')
 
     def test_la_ot_ofrece_los_servicios_con_su_unidad(self):
         respuesta = self.client.get(reverse('mantencion:ordenes_trabajo'))
@@ -845,7 +873,6 @@ class MantencionPorHorasOKilometrosTest(TestCase):
         respuesta = self.client.get(reverse('mantencion:planes'))
         self.assertContains(respuesta, '10000 km')
         self.assertContains(respuesta, '250 h')
-        self.assertNotContains(respuesta, 'Intervalo (horas)')
 
     def test_el_historial_en_excel_dice_km_para_un_camion(self):
         OrdenTrabajo.objects.create(

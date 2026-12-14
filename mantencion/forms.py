@@ -1,5 +1,6 @@
 from django import forms
 
+from flota.models import TipoEquipo
 from horometros.services import ValidadorDatos
 
 from .models import OrdenTrabajo, OrdenTrabajoInsumo, PlanMantencion, ServicioPlan
@@ -126,17 +127,18 @@ def etiquetaDeServicio(servicio):
 
 
 class SelectConUnidad(forms.Select):
-    """Select de planes que deja en cada opción la unidad de su tipo de equipo.
+    """Select de planes que deja en cada opción la unidad de su tipo de equipo
+    (HORAS o KM).
 
-    Con eso la pantalla cambia la etiqueta del intervalo ("horas" o
-    "kilómetros") apenas se elige el plan, sin preguntarle al servidor.
+    Con eso la pantalla marca la unidad del intervalo apenas se elige el plan,
+    sin preguntarle al servidor.
     """
 
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
         opcion = super().create_option(name, value, label, selected, index, subindex, attrs)
         plan = getattr(value, 'instance', None)
         if plan is not None:
-            opcion['attrs']['data-unidad'] = plan.tipo_equipo.unidad_larga
+            opcion['attrs']['data-unidad'] = plan.tipo_equipo.unidad_medida
         return opcion
 
 
@@ -154,27 +156,39 @@ class PlanMantencionForm(forms.ModelForm):
 
 
 class ServicioPlanForm(forms.ModelForm):
-    """Servicio de un plan. El intervalo va en la unidad del tipo de equipo del
-    plan: horas de uso o kilómetros recorridos."""
+    """Servicio de un plan. El intervalo se pide en dos campos: la cantidad y
+    la unidad (horas o kilómetros).
+
+    La unidad no se elige a mano: es la del tipo de equipo del plan, así que
+    el campo viene bloqueado y se marca solo, al abrir el formulario y cada vez
+    que se cambia el plan. Por eso tampoco se guarda en el servicio: se lee
+    siempre del tipo de equipo.
+    """
+
+    unidad = forms.ChoiceField(
+        label='Unidad',
+        choices=[('', '—')] + list(TipoEquipo.UnidadMedida.choices),
+        required=False,
+        disabled=True,
+        help_text='Se marca sola según el tipo de equipo del plan.',
+    )
 
     class Meta:
         model = ServicioPlan
-        fields = ['plan', 'nombre', 'intervalo_horas', 'descripcion']
+        fields = ['plan', 'nombre', 'intervalo_horas', 'unidad', 'descripcion']
+        labels = {'intervalo_horas': 'Intervalo'}
         widgets = {'plan': SelectConUnidad(attrs={'data-plan-con-unidad': ''})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         plan = self.fields['plan']
         plan.queryset = PlanMantencion.objects.select_related('tipo_equipo').order_by('nombre')
-        plan.label_from_instance = (
-            lambda p: f'{p.nombre} — {p.tipo_equipo.nombre} (por {p.tipo_equipo.unidad_larga})'
-        )
+        plan.label_from_instance = lambda p: f'{p.nombre} — {p.tipo_equipo.nombre}'
 
-        intervalo = self.fields['intervalo_horas']
-        intervalo.widget.attrs['data-intervalo-con-unidad'] = ''
-        intervalo.help_text = 'Se mide en horas de uso o en kilómetros, según el tipo de equipo del plan.'
+        self.fields['unidad'].widget.attrs['data-unidad-del-plan'] = ''
         tipo = self._tipo_del_plan()
-        intervalo.label = f'Intervalo ({tipo.unidad_larga})' if tipo else 'Intervalo'
+        if tipo:
+            self.initial['unidad'] = tipo.unidad_medida
 
     def _tipo_del_plan(self):
         """Tipo de equipo del plan ya elegido (al editar, por ?plan= o en el POST)."""
