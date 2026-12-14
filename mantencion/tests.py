@@ -769,7 +769,7 @@ class MantencionPorHorasOKilometrosTest(TestCase):
         self.camion = TipoEquipo.objects.create(nombre='Camión', unidad_medida=TipoEquipo.UnidadMedida.KM)
         plan_grua = PlanMantencion.objects.create(tipo_equipo=self.grua, nombre='Plan grúas')
         self.plan_camion = PlanMantencion.objects.create(tipo_equipo=self.camion, nombre='Plan camiones')
-        ServicioPlan.objects.create(plan=plan_grua, nombre='250 HORAS', intervalo_horas=250)
+        self.servicio_grua = ServicioPlan.objects.create(plan=plan_grua, nombre='250 HORAS', intervalo_horas=250)
         self.servicio_camion = ServicioPlan.objects.create(
             plan=self.plan_camion, nombre='10000 KM', intervalo_horas=10000
         )
@@ -868,6 +868,69 @@ class MantencionPorHorasOKilometrosTest(TestCase):
         respuesta = self.client.get(reverse('mantencion:ordenes_trabajo'))
         self.assertContains(respuesta, 'cada 250 h')
         self.assertContains(respuesta, 'cada 10000 km')
+
+    def test_la_ot_sabe_que_servicio_le_toca_a_cada_equipo(self):
+        """Cada equipo lleva su tipo y su próximo servicio; cada servicio, su tipo."""
+        respuesta = self.client.get(reverse('mantencion:ordenes_trabajo'))
+        form = respuesta.context['form_orden']
+
+        self.assertInHTML(
+            f'<option value="{self.equipo_camion.id}" data-tipo-equipo="{self.camion.id}" '
+            f'data-servicio-sugerido="{self.servicio_camion.id}">CAM-001</option>',
+            str(form['equipo']),
+        )
+        self.assertInHTML(
+            f'<option value="{self.equipo_grua.id}" data-tipo-equipo="{self.grua.id}" '
+            f'data-servicio-sugerido="{self.servicio_grua.id}">GH-001</option>',
+            str(form['equipo']),
+        )
+        servicios = str(form['servicio_plan'])
+        self.assertIn(f'value="{self.servicio_camion.id}" data-tipo-equipo="{self.camion.id}"', servicios)
+        self.assertIn(f'value="{self.servicio_grua.id}" data-tipo-equipo="{self.grua.id}"', servicios)
+        self.assertInHTML('<option value="" selected>Sin servicio (correctiva)</option>', servicios)
+        self.assertContains(respuesta, 'js/orden-servicio.js')
+
+    def test_un_equipo_sin_plan_no_trae_servicio_sugerido(self):
+        tipo = TipoEquipo.objects.create(nombre='Compresor', unidad_medida=TipoEquipo.UnidadMedida.HORAS)
+        compresor = Equipo.objects.create(tipo_equipo=tipo, codigo='CMP-001')
+        respuesta = self.client.get(reverse('mantencion:ordenes_trabajo'))
+        self.assertInHTML(
+            f'<option value="{compresor.id}" data-tipo-equipo="{tipo.id}">CMP-001</option>',
+            str(respuesta.context['form_orden']['equipo']),
+        )
+
+    def test_la_ot_sugiere_al_cargar_solo_si_falta_el_servicio(self):
+        url = reverse('mantencion:ordenes_trabajo')
+        con_equipo = self.client.get(url, {'equipo': self.equipo_camion.id})
+        self.assertIn('data-sugerir-al-cargar', str(con_equipo.context['form_orden']['equipo']))
+
+        con_servicio = self.client.get(url, {'equipo': self.equipo_camion.id, 'servicio': self.servicio_camion.id})
+        self.assertNotIn('data-sugerir-al-cargar', str(con_servicio.context['form_orden']['equipo']))
+
+        sin_equipo = self.client.get(url)
+        self.assertNotIn('data-sugerir-al-cargar', str(sin_equipo.context['form_orden']['equipo']))
+
+    def test_editar_la_ot_no_le_cambia_el_servicio(self):
+        """Al editar no se sugiere nada: el servicio guardado se respeta."""
+        orden = OrdenTrabajo.objects.create(
+            equipo=self.equipo_camion, tipo=OrdenTrabajo.Tipo.CORRECTIVA, numero_ot='OT-900'
+        )
+        respuesta = self.client.get(reverse('mantencion:editar_orden', args=[orden.id]))
+        self.assertNotContains(respuesta, 'data-sugerir-al-cargar')
+        self.assertContains(respuesta, 'js/orden-servicio.js')
+        self.assertContains(respuesta, f'data-servicio-sugerido="{self.servicio_camion.id}"')
+
+    def test_crear_la_ot_no_calcula_el_pronostico_si_no_dibuja_el_formulario(self):
+        from unittest import mock
+
+        with mock.patch('mantencion.forms.pronosticoMantencion') as pronostico:
+            respuesta = self.client.post(reverse('mantencion:crear_orden'), {
+                'equipo': self.equipo_camion.id,
+                'servicio_plan': self.servicio_camion.id,
+                'tipo': OrdenTrabajo.Tipo.PREVENTIVA,
+            })
+        self.assertEqual(respuesta.status_code, 302)
+        pronostico.assert_not_called()
 
     def test_los_planes_muestran_el_intervalo_con_su_unidad(self):
         respuesta = self.client.get(reverse('mantencion:planes'))

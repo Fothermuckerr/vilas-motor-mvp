@@ -1,10 +1,66 @@
 from django import forms
 
-from flota.models import TipoEquipo
+from flota.models import Equipo, TipoEquipo
 from horometros.services import ValidadorDatos
 
 from .models import OrdenTrabajo, OrdenTrabajoInsumo, PlanMantencion, ServicioPlan
-from .services import mensajeDeOTAbierta, otAbiertaDeEquipo
+from .services import mensajeDeOTAbierta, otAbiertaDeEquipo, pronosticoMantencion
+
+
+class SelectDeEquipoConServicio(forms.Select):
+    """Select de equipos de la OT. Cada opción lleva el tipo del equipo y el
+    servicio que le toca según el pronóstico.
+
+    Con eso la pantalla deja en el select de servicios solo los del plan de ese
+    equipo (en horas o km, según cómo se mida) y marca el que corresponde,
+    apenas se elige el equipo.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._sugeridos = None
+
+    def __deepcopy__(self, memo):
+        copia = super().__deepcopy__(memo)
+        copia._sugeridos = None
+        return copia
+
+    def serviciosSugeridos(self):
+        """{id_equipo: id_servicio} con el próximo servicio de cada equipo.
+
+        Se calcula al dibujar el select y una sola vez: un POST válido, que
+        redirige sin dibujar el formulario, no paga el pronóstico.
+        """
+        if self._sugeridos is None:
+            pronostico = pronosticoMantencion(Equipo.objects.select_related('tipo_equipo'))
+            self._sugeridos = {
+                id_equipo: datos['servicio'].id
+                for id_equipo, datos in pronostico.items()
+                if datos['servicio'] is not None
+            }
+        return self._sugeridos
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        opcion = super().create_option(name, value, label, selected, index, subindex, attrs)
+        equipo = getattr(value, 'instance', None)
+        if equipo is not None:
+            opcion['attrs']['data-tipo-equipo'] = equipo.tipo_equipo_id
+            sugerido = self.serviciosSugeridos().get(equipo.id)
+            if sugerido:
+                opcion['attrs']['data-servicio-sugerido'] = sugerido
+        return opcion
+
+
+class SelectDeServicioPorTipo(forms.Select):
+    """Select de servicios de la OT. Cada opción lleva el tipo de equipo de su
+    plan, para que la pantalla muestre solo los del equipo elegido."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        opcion = super().create_option(name, value, label, selected, index, subindex, attrs)
+        servicio = getattr(value, 'instance', None)
+        if servicio is not None:
+            opcion['attrs']['data-tipo-equipo'] = servicio.plan.tipo_equipo_id
+        return opcion
 
 
 class OrdenTrabajoForm(forms.ModelForm):
@@ -12,6 +68,9 @@ class OrdenTrabajoForm(forms.ModelForm):
         model = OrdenTrabajo
         fields = ['equipo', 'servicio_plan', 'tipo', 'fecha_programada', 'observaciones']
         widgets = {
+            'equipo': SelectDeEquipoConServicio(attrs={'data-equipo-de-ot': ''}),
+            'servicio_plan': SelectDeServicioPorTipo(attrs={'data-servicio-de-ot': ''}),
+            'tipo': forms.Select(attrs={'data-tipo-de-ot': ''}),
             'fecha_programada': forms.DateInput(attrs={'type': 'date'}),
         }
 
@@ -25,6 +84,17 @@ class OrdenTrabajoForm(forms.ModelForm):
             'plan__tipo_equipo__nombre', 'intervalo_horas'
         )
         servicio.label_from_instance = etiquetaDeServicio
+        servicio.empty_label = 'Sin servicio (correctiva)'
+        # Al elegir el equipo, la pantalla (orden-servicio.js) deja solo los
+        # servicios de su plan y marca el que le toca. Si el formulario llega con
+        # el equipo ya elegido (?equipo=) y sin servicio, hace lo mismo al cargar.
+        if (
+            not self.is_bound
+            and not self.instance.pk
+            and self.initial.get('equipo')
+            and not self.initial.get('servicio_plan')
+        ):
+            self.fields['equipo'].widget.attrs['data-sugerir-al-cargar'] = ''
         # Una OT en curso ya mandó su equipo al taller: cambiarle el equipo dejaría
         # esa máquina en mantenimiento para siempre y, al cerrar, "devolvería" una
         # que nunca entró. El equipo solo se corrige mientras la OT está programada.

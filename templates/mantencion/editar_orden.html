@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Editar {{ orden.numero_ot }} — Vilas Motor{% endblock %}
 
@@ -12,4 +13,8 @@
     <button type="submit" class="btn btn-primary">Guardar</button>
     <a class="btn btn-secondary" href="{% url 'mantencion:detalle_orden' orden.id %}">Cancelar</a>
 </form>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/orden-servicio.js' %}"></script>
 {% endblock %}
